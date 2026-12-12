@@ -189,9 +189,10 @@ function openTicket(id) {
     <div class="flex justify-between"><b>${isNew ? 'Neues Ticket' : esc(it.id)}</b><button type="button" data-close="dlgTicket">✕</button></div>
     <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="${inp}">
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${sel('app_tag', APP_TAGS, it.app_tag)}<input name="area" value="${esc(it.area)}" placeholder="Bereich" class="${inp}">${sel('priority', PRIOS, it.priority, PR_LABEL)}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
-    <textarea name="description" rows="10" placeholder="Beschreibung" class="${inp} flex-[3] min-h-[10rem] leading-relaxed">${esc(it.description)}</textarea>
-    <textarea name="ac" rows="5" placeholder="Akzeptanzkriterien (eine pro Zeile)" class="${inp} flex-[2] min-h-[7rem]">${esc(it.acceptance_criteria.join('\n'))}</textarea>
-    <textarea name="handover_spec" rows="8" placeholder="Handover-Spec (Markdown)" class="${inp} flex-[2] min-h-[8rem] font-mono text-sm">${esc(it.handover_spec)}</textarea>
+    <textarea name="description" rows="8" placeholder="Beschreibung" class="${inp} flex-[3] min-h-[8rem] leading-relaxed">${esc(it.description)}</textarea>
+    <textarea name="ac" rows="4" placeholder="Akzeptanzkriterien (eine pro Zeile)" class="${inp} flex-[2] min-h-[6rem]">${esc(it.acceptance_criteria.join('\n'))}</textarea>
+    <textarea name="handover_spec" rows="6" placeholder="Handover-Spec (Markdown)" class="${inp} flex-[2] min-h-[7rem] font-mono text-sm">${esc(it.handover_spec)}</textarea>
+    <textarea name="completion_note" rows="5" placeholder="Fertigstellungskommentar / Umsetzungsnotizen…" class="${inp} flex-[2] min-h-[6rem] font-mono text-sm border-emerald-900/60">${esc(it.completion_note)}</textarea>
     <div class="flex flex-wrap gap-2 justify-between">
       <div class="flex gap-2"><button class="bg-amber-500 text-black rounded px-3 py-1">Speichern</button>
       ${isNew ? '' : '<button type="button" id="tPrompt" class="border border-border rounded px-3 py-1">Antigravity-Prompt kopieren</button>'}</div>
@@ -201,15 +202,21 @@ function openTicket(id) {
   $('#tForm').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target), d = Object.fromEntries(f);
-    const patch = { app_tag: d.app_tag, area: d.area.trim(), title: d.title.trim(), description: d.description, status: d.status, priority: d.priority, handover_spec: d.handover_spec, acceptance_criteria: d.ac.split('\n').map(s => s.trim()).filter(Boolean) };
+    const patch = {
+      app_tag: d.app_tag,
+      area: d.area.trim(),
+      title: d.title.trim(),
+      description: d.description,
+      status: d.status,
+      priority: d.priority,
+      handover_spec: d.handover_spec,
+      completion_note: d.completion_note,
+      acceptance_criteria: d.ac.split('\n').map(s => s.trim()).filter(Boolean)
+    };
     if (isNew) addBacklogItem(patch);
     else { Object.assign(state.items.find(i => i.id === id), patch, { updated_at: nowIso() }); saveState(); }
     $('#dlgTicket').close();
   };
-  if (!isNew) {
-    $('#tPrompt').onclick = () => copyText(buildPrompt(state.items.find(i => i.id === id)), 'Prompt kopiert');
-    $('#tDel').onclick = () => { if (confirm('Ticket löschen?')) { deleteItem(id); $('#dlgTicket').close(); } };
-  }
 }
 
 /* ---------- Import / Export ---------- */
