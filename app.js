@@ -70,8 +70,9 @@ function normalizeItem(i) {
     description: String(i.description || ''),
     status: STATUSES.includes(i.status) ? i.status : 'OPEN',
     priority: PRIOS.includes(i.priority) ? i.priority : 'MEDIUM',
-    acceptance_criteria: Array.isArray(i.acceptance_criteria) ? i.acceptance_criteria.map(String) : [],
+  acceptance_criteria: Array.isArray(i.acceptance_criteria) ? i.acceptance_criteria.map(String) : [],
     handover_spec: String(i.handover_spec || ''),
+    completion_note: String(i.completion_note || ''),
     created_at: i.created_at || t,
     updated_at: i.updated_at || t,
     ...(i.deleted_at ? { deleted_at: i.deleted_at } : {})

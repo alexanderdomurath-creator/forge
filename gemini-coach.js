@@ -4,12 +4,35 @@ const COACH_TOOLS = [{ functionDeclarations: [
   { name: 'getOpenTasks', description: 'Liefert Tickets (standardmäßig nicht erledigte), optional gefiltert.', parameters: { type: 'OBJECT', properties: { app_tag: { type: 'STRING', enum: APP_TAGS }, priority: { type: 'STRING', enum: PRIOS }, status: { type: 'STRING', enum: STATUSES } } } },
   { name: 'addBacklogItem', description: 'Legt ein neues Ticket an; ID wird automatisch vergeben.', parameters: { type: 'OBJECT', properties: { app_tag: { type: 'STRING', enum: APP_TAGS }, area: { type: 'STRING' }, title: { type: 'STRING' }, description: { type: 'STRING' }, priority: { type: 'STRING', enum: PRIOS }, handover_spec: { type: 'STRING' } }, required: ['app_tag', 'title', 'priority'] } },
   { name: 'updateStatus', description: 'Ändert Status und/oder Priorität eines Tickets.', parameters: { type: 'OBJECT', properties: { id: { type: 'STRING' }, status: { type: 'STRING', enum: STATUSES }, priority: { type: 'STRING', enum: PRIOS } }, required: ['id'] } }
+,{
+    name: 'updateStatus',
+    description: 'Ändert Status, Priorität und/oder Fertigstellungskommentar eines Tickets.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        id: { type: 'STRING' },
+        status: { type: 'STRING', enum: STATUSES },
+        priority: { type: 'STRING', enum: PRIOS },
+        completion_note: { type: 'STRING', description: 'Optionaler Fertigstellungskommentar oder Umsetzungsnotiz.' }
+      },
+      required: ['id']
+    }
+  }
 ] }];
 const COACH_FN = {
   getOpenTasks: a => ({ tasks: getOpenTasks(a) }),
   addBacklogItem: a => { const it = addBacklogItem(a); return { ok: true, id: it.id, title: it.title }; },
   updateStatus: a => { const it = updateStatus(a); return it ? { ok: true, id: it.id, status: it.status, priority: it.priority } : { ok: false, error: 'Ticket nicht gefunden' }; }
 };
+
+function updateStatus({ id, status, priority, completion_note }) {
+  const it = state.items.find(i => i.id === id && !i.deleted_at);
+  if (!it) return null;
+  if (STATUSES.includes(status)) it.status = status;
+  if (PRIOS.includes(priority)) it.priority = priority;
+  if (typeof completion_note === 'string') it.completion_note = completion_note;
+  it.updated_at = nowIso(); saveState(); return it;
+}
 
 function coachBubble(html, cls = '') { const l = $('#aiLog'); const d = document.createElement('div'); d.className = 'rounded p-2 ' + cls; d.innerHTML = html; l.appendChild(d); l.scrollTop = l.scrollHeight; }
 async function coachSend(text) {
