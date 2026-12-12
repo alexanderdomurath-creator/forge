@@ -48,7 +48,7 @@ function normalizeItem(i) {
     description: String(i.description || ''),
     status: STATUSES.includes(i.status) ? i.status : 'OPEN',
     priority: PRIOS.includes(i.priority) ? i.priority : 'MEDIUM',
-  acceptance_criteria: Array.isArray(i.acceptance_criteria) ? i.acceptance_criteria.map(String) : [],
+    acceptance_criteria: Array.isArray(i.acceptance_criteria) ? i.acceptance_criteria.map(String) : [],
     handover_spec: String(i.handover_spec || ''),
     completion_note: String(i.completion_note || ''),
     created_at: i.created_at || t,
@@ -56,16 +56,6 @@ function normalizeItem(i) {
     ...(i.deleted_at ? { deleted_at: i.deleted_at } : {})
   };
 }
-const DEFAULT_SETTINGS = {
-  sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
-  sbKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9kYXh0b2ZzeGd6cHRybXdtcGdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3OTA4MzYsImV4cCI6MjExMTM2NjgzNn0.Fuofc_5_USGbxNhNIG9VnVJKEhTtQ_1ixOIHVNm8mi8',
-  syncKey: 'JCw1gMmFuP!',
-  googleClientId: '',
-  driveFileId: '',
-  driveAuto: false,
-  geminiModel: 'gemini-2.5-flash'
-};
-
 function normalizeState(s) {
   s = s && typeof s === 'object' ? s : {};
   s.items = Array.isArray(s.items) ? s.items.map(normalizeItem).filter(i => i.id) : [];
@@ -174,7 +164,9 @@ function render() {
 /* ---------- Ticket-Modal ---------- */
 function openTicket(id) {
   const isNew = !id;
-  const it = isNew ? normalizeItem({ id: 'NEU', app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...state.items.find(i => i.id === id) };
+  const found = isNew ? null : state.items.find(i => i.id === id);
+  if (!isNew && !found) return;
+  const it = isNew ? normalizeItem({ id: 'NEU', app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...found };
   const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-3 py-2">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
   const inp = 'w-full bg-bg border border-border rounded px-3 py-2';
   $('#ticketBody').innerHTML = `<form id="tForm" class="flex flex-col gap-3 text-base min-h-full">
@@ -191,6 +183,13 @@ function openTicket(id) {
       ${isNew ? '' : '<button type="button" id="tDel" class="text-red-400 px-2">Löschen</button>'}
     </div></form>`;
   $('#dlgTicket').showModal();
+  if (!isNew) {
+    $('#tPrompt').onclick = () => copyText(buildPrompt(it), 'Prompt kopiert');
+    $('#tDel').onclick = () => {
+      if (!confirm('Ticket ' + it.id + ' wirklich löschen?')) return;
+      deleteItem(id); $('#dlgTicket').close(); toast('Gelöscht');
+    };
+  }
   $('#tForm').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target), d = Object.fromEntries(f);
@@ -295,11 +294,12 @@ function openSettings() {
 /* ---------- Events ---------- */
 document.addEventListener('click', e => {
   const t = e.target;
+  if (!(t instanceof Element)) return;
   if (t.dataset.close) return $('#' + t.dataset.close).close();
   if (t.dataset.app) { ui.app = t.dataset.app; return render(); }
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return render(); }
   const c = t.closest('[data-id]'); if (!c || !c.closest('#main')) return;
-  if (t.dataset.mv) { const it = state.items.find(i => i.id === c.dataset.id); const n = STATUSES[STATUSES.indexOf(it.status) + +t.dataset.mv]; if (n) updateStatus({ id: it.id, status: n }); return; }
+  if (t.dataset.mv) { const it = state.items.find(i => i.id === c.dataset.id); if (!it) return; const n = STATUSES[STATUSES.indexOf(it.status) + +t.dataset.mv]; if (n) updateStatus({ id: it.id, status: n }); return; }
   openTicket(c.dataset.id);
 });
 $('#q').oninput = e => { ui.q = e.target.value; render(); };
