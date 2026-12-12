@@ -107,7 +107,7 @@ function buildPrompt(it) {
 function exportJson() { return JSON.stringify({ app: 'forge', exported_at: nowIso(), items: live() }, null, 2); }
 
 /* ---------- UI Helfer ---------- */
-function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), 2500); }
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); try { t.popover = 'manual'; t.hidePopover(); t.showPopover(); } catch (e) {} clearTimeout(toast._t); toast._t = setTimeout(() => { t.classList.add('hidden'); try { t.hidePopover(); } catch (e) {} }, 3500); }
 async function copyText(txt, msg) { try { await navigator.clipboard.writeText(txt); toast(msg || 'Kopiert'); } catch (e) { prompt('Kopieren:', txt); } }
 function download(name, txt) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 
@@ -209,7 +209,7 @@ function sbFetch(path, opt = {}) {
   return fetch(s.sbUrl.replace(/\/$/, '') + '/rest/v1/' + path, { ...opt, headers: { apikey: s.sbKey, Authorization: 'Bearer ' + s.sbKey, 'x-sync-key': s.syncKey, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
 }
 async function sbPull() {
-  if (!sbConf()) return;
+  if (!sbConf()) { toast('Supabase: URL, Anon-Key und Sync-Key ausfüllen'); return; }
   ui.sb = 'busy'; render();
   try {
     const r = await sbFetch('backlog_items?select=*'); if (!r.ok) throw new Error(await r.text());
@@ -220,14 +220,14 @@ async function sbPull() {
 let sbTimer;
 function sbPushSoon() { if (!sbConf()) return; clearTimeout(sbTimer); sbTimer = setTimeout(sbPush, 1000); }
 async function sbPush() {
-  if (!sbConf()) return;
+  if (!sbConf()) { toast('Supabase: URL, Anon-Key und Sync-Key ausfüllen'); return; }
   ui.sb = 'busy'; render();
   try {
     const rows = state.items.map(i => ({ ...i, sync_key: state.settings.syncKey, deleted_at: i.deleted_at || null }));
     const r = await sbFetch('backlog_items?on_conflict=sync_key,id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
     if (!r.ok) throw new Error(await r.text());
-    ui.sb = 'ok';
-  } catch (e) { ui.sb = 'err'; toast('Supabase: ' + String(e.message).slice(0, 80)); }
+    ui.sb = 'ok'; toast('In DB geschrieben (' + rows.length + ')');
+  } catch (e) { ui.sb = 'err'; toast('Supabase: ' + String(e.message).slice(0, 120)); }
   render();
 }
 changeListeners.push(sbPushSoon);
