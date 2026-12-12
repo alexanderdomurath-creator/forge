@@ -1,36 +1,14 @@
-const DEFAULT_SYNC_KEY = 'JCw1gMmFuP!';
-
-function getSyncKey() {
-  return (localStorage.getItem('forge_sync_key') || DEFAULT_SYNC_KEY).trim();
-}
-
-// 1. Supabase-Client mit x-sync-key Header initialisieren
-const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  global: {
-    headers: {
-      'x-sync-key': getSyncKey()
-    }
-  }
-});
-
-// 2. Beim Anlegen/Importieren eines Items sync_key immer mitschicken
-async function createBacklogItem(item) {
-  const payload = {
-    ...item,
-    sync_key: getSyncKey()
-  };
-
-  const { data, error } = await supabaseClient
-    .from('backlog_items')
-    .insert([payload])
-    .select();
-
-  if (error) console.error('Fehler beim Speichern:', error);
-  return data;
-}
-
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
 const LS_KEY = 'forge_backlog_v1';
+const DEFAULT_SETTINGS = {
+  sbUrl: 'https://DEIN-PROJEKT.supabase.co',
+  sbKey: 'DEIN-ANON-KEY',
+  syncKey: 'JCw1gMmFuP!',
+  googleClientId: '',
+  driveFileId: '',
+  driveAuto: false,
+  geminiModel: 'gemini-2.5-flash'
+};
 const APP_TAGS = ['ember', 'Stash', 'Forge', 'Shared'];
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'REVIEW', 'DONE'];
 const PRIOS = ['HIGH', 'MEDIUM', 'LOW'];
