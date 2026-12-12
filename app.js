@@ -1,8 +1,8 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
-  sbUrl: 'https://DEIN-PROJEKT.supabase.co',
-  sbKey: 'DEIN-ANON-KEY',
+  sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
+  sbKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9kYXh0b2ZzeGd6cHRybXdtcGdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3OTA4MzYsImV4cCI6MjExMTM2NjgzNn0.Fuofc_5_USGbxNhNIG9VnVJKEhTtQ_1ixOIHVNm8mi8',
   syncKey: 'JCw1gMmFuP!',
   googleClientId: '',
   driveFileId: '',
