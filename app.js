@@ -284,16 +284,21 @@ document.addEventListener('drop', e => { const c = e.target.closest && e.target.
 matchMedia('(max-width:767px)').addEventListener('change', render);
 /* Swipe zwischen Statusspalten (mobil) */
 (() => {
-  let sx = 0, sy = 0, ok = false;
-  const main = document.querySelector('#main');
-  main.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; ok = e.touches.length === 1 && ui.view === 'board' && matchMedia('(max-width:767px)').matches && !e.target.closest('input,textarea,select'); }, { passive: true });
-  main.addEventListener('touchend', e => {
+  let sx = 0, sy = 0, st = 0, ok = false;
+  const mob = () => matchMedia('(max-width:767px)').matches;
+  document.addEventListener('touchstart', e => {
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now();
+    ok = e.touches.length === 1 && ui.view === 'board' && mob() && !document.querySelector('dialog[open]') && !e.target.closest('input,textarea,select,#pills');
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { ok = false; }, { passive: true });
+  document.addEventListener('touchend', e => {
     if (!ok) return; ok = false;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - st > 800) return;
     const n = STATUSES.indexOf(ui.tab) + (dx < 0 ? 1 : -1);
-    if (n >= 0 && n < STATUSES.length) { ui.tab = STATUSES[n]; render(); }
+    if (n < 0 || n >= STATUSES.length) return;
+    ui.tab = STATUSES[n]; render();
+    const g = document.querySelector('#main > div');
+    if (g && g.animate) g.animate([{ transform: 'translateX(' + (dx < 0 ? 40 : -40) + 'px)', opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
   }, { passive: true });
 })();
-render();
-sbPull();
