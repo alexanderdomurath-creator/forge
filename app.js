@@ -206,7 +206,7 @@ function openIO() {
 function sbConf() { const s = state.settings; return s.sbUrl && s.sbKey && s.syncKey ? s : null; }
 function sbFetch(path, opt = {}) {
   const s = sbConf();
-  return fetch(s.sbUrl.replace(/\/$/, '') + '/rest/v1/' + path, { ...opt, headers: { apikey: s.sbKey, Authorization: 'Bearer ' + s.sbKey, 'x-sync-key': s.syncKey, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+  return fetch(s.sbUrl.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/i, '').replace(/\/+$/, '') + '/rest/v1/' + path, { ...opt, headers: { apikey: s.sbKey, Authorization: 'Bearer ' + s.sbKey, 'x-sync-key': s.syncKey, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
 }
 async function sbPull() {
   if (!sbConf()) { toast('Supabase: URL, Anon-Key und Sync-Key ausfüllen'); return; }
