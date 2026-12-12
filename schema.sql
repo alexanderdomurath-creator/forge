@@ -23,3 +23,7 @@ drop policy if exists backlog_items_tenant on public.backlog_items;
 create policy backlog_items_tenant on public.backlog_items for all to anon, authenticated
   using (sync_key = coalesce(current_setting('request.headers', true)::json->>'x-sync-key', ''))
   with check (sync_key = coalesce(current_setting('request.headers', true)::json->>'x-sync-key', ''));
+
+-- Rechte fuer die API-Rollen (neuere Supabase-Projekte vergeben sie nicht automatisch)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.backlog_items to anon, authenticated;
