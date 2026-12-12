@@ -137,15 +137,15 @@ function render() {
 function openTicket(id) {
   const isNew = !id;
   const it = isNew ? normalizeItem({ id: 'NEU', app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...state.items.find(i => i.id === id) };
-  const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-2 py-1">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
-  const inp = 'w-full bg-bg border border-border rounded px-2 py-1';
-  $('#ticketBody').innerHTML = `<form id="tForm" class="space-y-2 text-sm">
+  const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-3 py-2">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
+  const inp = 'w-full bg-bg border border-border rounded px-3 py-2';
+  $('#ticketBody').innerHTML = `<form id="tForm" class="flex flex-col gap-3 text-base min-h-full">
     <div class="flex justify-between"><b>${isNew ? 'Neues Ticket' : esc(it.id)}</b><button type="button" data-close="dlgTicket">✕</button></div>
     <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="${inp}">
-    <div class="grid grid-cols-2 gap-2">${sel('app_tag', APP_TAGS, it.app_tag)}<input name="area" value="${esc(it.area)}" placeholder="Bereich" class="${inp}">${sel('priority', PRIOS, it.priority, PR_LABEL)}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
-    <textarea name="description" rows="3" placeholder="Beschreibung" class="${inp}">${esc(it.description)}</textarea>
-    <textarea name="ac" rows="3" placeholder="Akzeptanzkriterien (eine pro Zeile)" class="${inp}">${esc(it.acceptance_criteria.join('\n'))}</textarea>
-    <textarea name="handover_spec" rows="6" placeholder="Handover-Spec (Markdown)" class="${inp} font-mono text-xs">${esc(it.handover_spec)}</textarea>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${sel('app_tag', APP_TAGS, it.app_tag)}<input name="area" value="${esc(it.area)}" placeholder="Bereich" class="${inp}">${sel('priority', PRIOS, it.priority, PR_LABEL)}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
+    <textarea name="description" rows="10" placeholder="Beschreibung" class="${inp} flex-[3] min-h-[10rem] leading-relaxed">${esc(it.description)}</textarea>
+    <textarea name="ac" rows="5" placeholder="Akzeptanzkriterien (eine pro Zeile)" class="${inp} flex-[2] min-h-[7rem]">${esc(it.acceptance_criteria.join('\n'))}</textarea>
+    <textarea name="handover_spec" rows="8" placeholder="Handover-Spec (Markdown)" class="${inp} flex-[2] min-h-[8rem] font-mono text-sm">${esc(it.handover_spec)}</textarea>
     <div class="flex flex-wrap gap-2 justify-between">
       <div class="flex gap-2"><button class="bg-amber-500 text-black rounded px-3 py-1">Speichern</button>
       ${isNew ? '' : '<button type="button" id="tPrompt" class="border border-border rounded px-3 py-1">Antigravity-Prompt kopieren</button>'}</div>
