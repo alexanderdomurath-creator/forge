@@ -235,7 +235,7 @@ changeListeners.push(sbPushSoon);
 /* ---------- Settings ---------- */
 function openSettings() {
   const s = state.settings, inp = 'w-full bg-bg border border-border rounded px-2 py-1';
-  $('#settingsBody').innerHTML = `<form id="sForm" class="space-y-2 text-sm"><div class="flex justify-between"><b>Einstellungen</b><button type="button" data-close="dlgSettings">✕</button></div>
+  $('#settingsBody').innerHTML = `<form id="sForm" autocomplete="off" class="space-y-2 text-sm"><div class="flex justify-between"><b>Einstellungen</b><button type="button" data-close="dlgSettings">✕</button></div>
   <h4 class="text-amber-400">Supabase</h4>
   <input name="sbUrl" value="${esc(s.sbUrl)}" placeholder="https://xyz.supabase.co" class="${inp}">
   <input name="sbKey" value="${esc(s.sbKey)}" placeholder="Anon Key" class="${inp}">
@@ -247,7 +247,7 @@ function openSettings() {
   <div class="flex gap-2 flex-wrap"><button type="button" id="drConnect" class="border border-border rounded px-2 py-1">Mit Google Drive verbinden</button><button type="button" id="drPull" class="border border-border rounded px-2 py-1">Aus Drive laden</button><button type="button" id="drPush" class="border border-border rounded px-2 py-1">Nach Drive schreiben</button></div>
   <div class="text-xs text-zinc-500">Datei-ID: ${esc(s.driveFileId || '–')}</div>
   <h4 class="text-amber-400">Gemini</h4>
-  <input name="gkey" type="password" value="${esc(localStorage.getItem('forge_gemini_key') || '')}" placeholder="${geminiKey() && !localStorage.getItem('forge_gemini_key') ? 'ember-Key wird mitgenutzt' : 'API-Key'}" class="${inp}">
+  <input name="gkey" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" value="${esc(localStorage.getItem('forge_gemini_key') || '')}" placeholder="${geminiKey() && !localStorage.getItem('forge_gemini_key') ? 'ember-Key wird mitgenutzt' : 'API-Key'}" class="${inp}">
   <select name="geminiModel" class="${inp}">${['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite'].map(m => `<option ${m === s.geminiModel ? 'selected' : ''}>${m}</option>`).join('')}</select>
   <button class="bg-amber-500 text-black rounded px-3 py-1">Speichern</button>
   <details class="text-xs text-zinc-500"><summary>SQL-Schema</summary>Siehe <code>schema.sql</code> im Repo.</details></form>`;
