@@ -68,9 +68,9 @@ function normalizeState(s) {
   s.items = Array.isArray(s.items) ? s.items.map(normalizeItem).filter(i => i.id) : [];
   s.settings = Object.assign({}, DEFAULT_SETTINGS, s.settings || {});
   // Falls leere Strings im localStorage gespeichert wurden, mit Defaults auffüllen:
-  for (const k of ['sbUrl', 'sbKey', 'syncKey']) {
-    if (!s.settings[k]) s.settings[k] = DEFAULT_SETTINGS[k];
-  }
+  for (const k of ['sbUrl', 'sbKey', 'syncKey', 'googleClientId']) {
+  if (!s.settings[k]) s.settings[k] = DEFAULT_SETTINGS[k];
+}
   return s;
 }
 function loadState() { try { return normalizeState(JSON.parse(localStorage.getItem(LS_KEY))); } catch (e) { return normalizeState({}); } }
