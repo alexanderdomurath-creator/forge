@@ -302,3 +302,10 @@ matchMedia('(max-width:767px)').addEventListener('change', render);
     if (g && g.animate) g.animate([{ transform: 'translateX(' + (dx < 0 ? 40 : -40) + 'px)', opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
   }, { passive: true });
 })();
+
+/* ---------- Init ---------- */
+render();
+
+if (state.settings.sbUrl && state.settings.sbKey) {
+  sbPull().catch(err => console.warn('Initialer Supabase-Pull fehlgeschlagen:', err));
+}
