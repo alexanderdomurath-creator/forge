@@ -4,7 +4,7 @@ const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
   sbKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9kYXh0b2ZzeGd6cHRybXdtcGdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3OTA4MzYsImV4cCI6MjExMTM2NjgzNn0.Fuofc_5_USGbxNhNIG9VnVJKEhTtQ_1ixOIHVNm8mi8',
   syncKey: 'JCw1gMmFuP!',
-  googleClientId: '',
+  googleClientId: '230004151851-cav8713pqbm118k4se30bu1mrg392ndt.apps.googleusercontent.com',
   driveFileId: '',
   driveAuto: false,
   geminiModel: 'gemini-2.5-flash'

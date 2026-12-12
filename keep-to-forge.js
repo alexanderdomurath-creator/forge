@@ -46,3 +46,4 @@ fs.writeFileSync(out, JSON.stringify({ app: 'forge', exported_at: new Date().toI
 const c = k => items.filter(i => i.status === k).length;
 console.log(`${items.length} Items (OPEN ${c('OPEN')}, DONE ${c('DONE')}) -> ${out}`);
 if (skipped.length) console.log(`${skipped.length} Notizen ohne [Backlog]-Präfix/im Papierkorb übersprungen.`);
+s
