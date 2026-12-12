@@ -40,6 +40,11 @@ function coerceItem(i) {
 function normalizeItem(i) {
   i = coerceItem(i);
   const t = nowIso();
+  const deps = Array.isArray(i.depends_on)
+    ? i.depends_on.map(s => String(s).trim().toUpperCase()).filter(Boolean)
+    : typeof i.depends_on === 'string'
+      ? i.depends_on.split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
+      : [];
   return {
     id: String(i.id || ''),
     app_tag: APP_TAGS.includes(i.app_tag) ? i.app_tag : 'Shared',
@@ -51,6 +56,8 @@ function normalizeItem(i) {
     acceptance_criteria: Array.isArray(i.acceptance_criteria) ? i.acceptance_criteria.map(String) : [],
     handover_spec: String(i.handover_spec || ''),
     completion_note: String(i.completion_note || ''),
+    parent_id: i.parent_id ? String(i.parent_id).trim().toUpperCase() : null,
+    depends_on: [...new Set(deps)],
     created_at: i.created_at || t,
     updated_at: i.updated_at || t,
     ...(i.deleted_at ? { deleted_at: i.deleted_at } : {})
@@ -90,12 +97,24 @@ function addBacklogItem(a) {
   const it = normalizeItem({ ...a, id: nextId(), status: 'OPEN' });
   state.items.push(it); saveState(); return it;
 }
-function updateStatus({ id, status, priority }) {
+function updateStatus({ id, status, priority, completion_note }) {
   const it = state.items.find(i => i.id === id && !i.deleted_at);
   if (!it) return null;
+  const wasDone = it.status === 'DONE';
   if (STATUSES.includes(status)) it.status = status;
   if (PRIOS.includes(priority)) it.priority = priority;
-  it.updated_at = nowIso(); saveState(); return it;
+  if (typeof completion_note === 'string') it.completion_note = completion_note;
+  it.updated_at = nowIso();
+
+  if (!wasDone && it.status === 'DONE') {
+    const openChildren = live().filter(c => c.parent_id === it.id && c.status !== 'DONE');
+    if (openChildren.length && confirm(`Sollen die ${openChildren.length} verknüpften Untertickets (${openChildren.map(c => c.id).join(', ')}) ebenfalls auf Erledigt gesetzt werden?`)) {
+      const t = nowIso();
+      openChildren.forEach(c => { c.status = 'DONE'; c.updated_at = t; });
+    }
+  }
+  saveState();
+  return it;
 }
 function deleteItem(id) {
   const it = state.items.find(i => i.id === id); if (!it) return;
@@ -133,9 +152,19 @@ function filtered() {
 }
 function card(i) {
   const idx = STATUSES.indexOf(i.status);
+  const byId = new Map(live().map(x => [x.id, x]));
+  const openBlockers = (i.depends_on || []).filter(d => { const t = byId.get(d); return t && t.status !== 'DONE'; });
+  const childCount = live().filter(c => c.parent_id === i.id).length;
+  const badges = [
+    i.parent_id ? `<span class="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">↳ ${esc(i.parent_id)}</span>` : '',
+    childCount ? `<span class="px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300">📦 ${childCount} Sub</span>` : '',
+    openBlockers.length ? `<span class="px-1.5 py-0.5 rounded bg-red-950/80 text-red-300">🔒 ${esc(openBlockers.join(', '))}</span>` : ''
+  ].filter(Boolean).join(' ');
+
   return `<div class="bg-card hover:bg-cardHover border border-border rounded p-2 text-sm cursor-pointer" draggable="true" data-id="${esc(i.id)}">
     <div class="flex justify-between text-xs"><span class="text-zinc-500">${esc(i.id)} · ${esc(i.app_tag)}${i.area ? ' · ' + esc(i.area) : ''}</span><span class="${PR_COLOR[i.priority]}">${PR_LABEL[i.priority]}</span></div>
     <div class="font-medium my-1">${esc(i.title)}</div>
+    ${badges ? `<div class="flex flex-wrap gap-1 text-[11px] mb-1.5">${badges}</div>` : ''}
     <div class="flex justify-end gap-1">
       <button data-mv="-1" ${idx === 0 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">←</button>
       <button data-mv="1" ${idx === STATUSES.length - 1 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">→</button>
@@ -169,10 +198,27 @@ function openTicket(id) {
   const it = isNew ? normalizeItem({ id: 'NEU', app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...found };
   const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-3 py-2">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
   const inp = 'w-full bg-bg border border-border rounded px-3 py-2';
+  const children = isNew ? [] : live().filter(c => c.parent_id === it.id);
+  const chip = (tid, prefix = '') => {
+    const t = live().find(x => x.id === tid);
+    const done = t && t.status === 'DONE';
+    return `<button type="button" data-jump="${esc(tid)}" class="px-2 py-0.5 rounded border border-border text-xs ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover">${prefix}${esc(tid)}${t ? ': ' + esc(t.title) : ''}</button>`;
+  };
+  const linksHtml = isNew ? '' : [
+    it.parent_id ? `<div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400"><span>Hauptticket:</span>${chip(it.parent_id, '↳ ')}</div>` : '',
+    children.length ? `<div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400"><span>Untertickets:</span>${children.map(c => chip(c.id)).join('')}</div>` : '',
+    (it.depends_on || []).length ? `<div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400"><span>Voraussetzungen:</span>${it.depends_on.map(d => chip(d, '🔒 ')).join('')}</div>` : ''
+  ].filter(Boolean).join('');
+
   $('#ticketBody').innerHTML = `<form id="tForm" class="flex flex-col gap-3 text-base min-h-full">
     <div class="flex justify-between"><b>${isNew ? 'Neues Ticket' : esc(it.id)}</b><button type="button" data-close="dlgTicket">✕</button></div>
     <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="${inp}">
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${sel('app_tag', APP_TAGS, it.app_tag)}<input name="area" value="${esc(it.area)}" placeholder="Bereich" class="${inp}">${sel('priority', PRIOS, it.priority, PR_LABEL)}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+      <input name="parent_id" value="${esc(it.parent_id || '')}" placeholder="Hauptticket-ID (z. B. BL-06)" class="${inp}">
+      <input name="depends_on" value="${esc((it.depends_on || []).join(', '))}" placeholder="Abhängig von (z. B. BL-01, BL-03)" class="${inp}">
+    </div>
+    ${linksHtml ? `<div class="space-y-1.5 bg-bg/60 border border-border rounded p-2">${linksHtml}</div>` : ''}
     <textarea name="description" rows="8" placeholder="Beschreibung" class="${inp} flex-[3] min-h-[8rem] leading-relaxed">${esc(it.description)}</textarea>
     <textarea name="ac" rows="4" placeholder="Akzeptanzkriterien (eine pro Zeile)" class="${inp} flex-[2] min-h-[6rem]">${esc(it.acceptance_criteria.join('\n'))}</textarea>
     <textarea name="handover_spec" rows="6" placeholder="Handover-Spec (Markdown)" class="${inp} flex-[2] min-h-[7rem] font-mono text-sm">${esc(it.handover_spec)}</textarea>
@@ -183,6 +229,7 @@ function openTicket(id) {
       ${isNew ? '' : '<button type="button" id="tDel" class="text-red-400 px-2">Löschen</button>'}
     </div></form>`;
   $('#dlgTicket').showModal();
+  $('#ticketBody').querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => openTicket(b.dataset.jump); });
   if (!isNew) {
     $('#tPrompt').onclick = () => copyText(buildPrompt(it), 'Prompt kopiert');
     $('#tDel').onclick = () => {
@@ -193,6 +240,8 @@ function openTicket(id) {
   $('#tForm').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target), d = Object.fromEntries(f);
+    const parentId = d.parent_id.trim().toUpperCase() || null;
+    const deps = d.depends_on.split(',').map(s => s.trim().toUpperCase()).filter(s => s && s !== it.id);
     const patch = {
       app_tag: d.app_tag,
       area: d.area.trim(),
@@ -200,12 +249,20 @@ function openTicket(id) {
       description: d.description,
       status: d.status,
       priority: d.priority,
+      parent_id: parentId !== it.id ? parentId : null,
+      depends_on: [...new Set(deps)],
       handover_spec: d.handover_spec,
       completion_note: d.completion_note,
       acceptance_criteria: d.ac.split('\n').map(s => s.trim()).filter(Boolean)
     };
-    if (isNew) addBacklogItem(patch);
-    else { Object.assign(state.items.find(i => i.id === id), patch, { updated_at: nowIso() }); saveState(); }
+    if (isNew) {
+      addBacklogItem(patch);
+    } else {
+      const target = state.items.find(i => i.id === id);
+      const prevStatus = target.status;
+      Object.assign(target, patch, { status: prevStatus, updated_at: nowIso() });
+      updateStatus({ id, status: patch.status });
+    }
     $('#dlgTicket').close();
   };
 }
