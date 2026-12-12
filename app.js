@@ -282,5 +282,18 @@ document.addEventListener('dragover', e => { const c = e.target.closest && e.tar
 document.addEventListener('dragleave', e => { const c = e.target.closest && e.target.closest('[data-col]'); if (c) c.classList.remove('over'); });
 document.addEventListener('drop', e => { const c = e.target.closest && e.target.closest('[data-col]'); if (!c) return; e.preventDefault(); c.classList.remove('over'); const id = e.dataTransfer.getData('text/plain'); if (id) updateStatus({ id, status: c.dataset.col }); });
 matchMedia('(max-width:767px)').addEventListener('change', render);
+/* Swipe zwischen Statusspalten (mobil) */
+(() => {
+  let sx = 0, sy = 0, ok = false;
+  const main = document.querySelector('#main');
+  main.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; ok = e.touches.length === 1 && ui.view === 'board' && matchMedia('(max-width:767px)').matches && !e.target.closest('input,textarea,select'); }, { passive: true });
+  main.addEventListener('touchend', e => {
+    if (!ok) return; ok = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const n = STATUSES.indexOf(ui.tab) + (dx < 0 ? 1 : -1);
+    if (n >= 0 && n < STATUSES.length) { ui.tab = STATUSES[n]; render(); }
+  }, { passive: true });
+})();
 render();
 sbPull();
