@@ -78,10 +78,24 @@ function normalizeItem(i) {
     ...(i.deleted_at ? { deleted_at: i.deleted_at } : {})
   };
 }
+const DEFAULT_SETTINGS = {
+  sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
+  sbKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9kYXh0b2ZzeGd6cHRybXdtcGdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3OTA4MzYsImV4cCI6MjExMTM2NjgzNn0.Fuofc_5_USGbxNhNIG9VnVJKEhTtQ_1ixOIHVNm8mi8',
+  syncKey: 'JCw1gMmFuP!',
+  googleClientId: '',
+  driveFileId: '',
+  driveAuto: false,
+  geminiModel: 'gemini-2.5-flash'
+};
+
 function normalizeState(s) {
   s = s && typeof s === 'object' ? s : {};
   s.items = Array.isArray(s.items) ? s.items.map(normalizeItem).filter(i => i.id) : [];
-  s.settings = Object.assign({ sbUrl: '', sbKey: '', syncKey: '', googleClientId: '', driveFileId: '', driveAuto: false, geminiModel: 'gemini-2.5-flash' }, s.settings || {});
+  s.settings = Object.assign({}, DEFAULT_SETTINGS, s.settings || {});
+  // Falls leere Strings im localStorage gespeichert wurden, mit Defaults auffüllen:
+  for (const k of ['sbUrl', 'sbKey', 'syncKey']) {
+    if (!s.settings[k]) s.settings[k] = DEFAULT_SETTINGS[k];
+  }
   return s;
 }
 function loadState() { try { return normalizeState(JSON.parse(localStorage.getItem(LS_KEY))); } catch (e) { return normalizeState({}); } }
