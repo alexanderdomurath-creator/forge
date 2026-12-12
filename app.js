@@ -1,0 +1,272 @@
+/* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
+const LS_KEY = 'forge_backlog_v1';
+const APP_TAGS = ['ember', 'Stash', 'Forge', 'Shared'];
+const STATUSES = ['OPEN', 'IN_PROGRESS', 'REVIEW', 'DONE'];
+const PRIOS = ['HIGH', 'MEDIUM', 'LOW'];
+const ST_LABEL = { OPEN: 'Offen', IN_PROGRESS: 'In Arbeit', REVIEW: 'Review', DONE: 'Erledigt' };
+const PR_LABEL = { HIGH: 'Hoch', MEDIUM: 'Mittel', LOW: 'Niedrig' };
+const PR_COLOR = { HIGH: 'text-red-400', MEDIUM: 'text-amber-400', LOW: 'text-zinc-400' };
+
+let state = loadState();
+const ui = { app: 'Alle', q: '', prio: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off' };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nowIso = () => new Date().toISOString();
+
+/* ---------- State ---------- */
+function normalizeItem(i) {
+  const t = nowIso();
+  return {
+    id: String(i.id || ''),
+    app_tag: APP_TAGS.includes(i.app_tag) ? i.app_tag : 'Shared',
+    area: String(i.area || ''),
+    title: String(i.title || '(ohne Titel)'),
+    description: String(i.description || ''),
+    status: STATUSES.includes(i.status) ? i.status : 'OPEN',
+    priority: PRIOS.includes(i.priority) ? i.priority : 'MEDIUM',
+    acceptance_criteria: Array.isArray(i.acceptance_criteria) ? i.acceptance_criteria.map(String) : [],
+    handover_spec: String(i.handover_spec || ''),
+    created_at: i.created_at || t,
+    updated_at: i.updated_at || t,
+    ...(i.deleted_at ? { deleted_at: i.deleted_at } : {})
+  };
+}
+function normalizeState(s) {
+  s = s && typeof s === 'object' ? s : {};
+  s.items = Array.isArray(s.items) ? s.items.map(normalizeItem).filter(i => i.id) : [];
+  s.settings = Object.assign({ sbUrl: '', sbKey: '', syncKey: '', googleClientId: '', driveFileId: '', driveAuto: false, geminiModel: 'gemini-2.5-flash' }, s.settings || {});
+  return s;
+}
+function loadState() { try { return normalizeState(JSON.parse(localStorage.getItem(LS_KEY))); } catch (e) { return normalizeState({}); } }
+const changeListeners = [];
+function saveState(opts = {}) {
+  localStorage.setItem(LS_KEY, JSON.stringify(state));
+  render();
+  if (!opts.silent) changeListeners.forEach(fn => { try { fn(opts); } catch (e) { console.warn(e); } });
+}
+const live = () => state.items.filter(i => !i.deleted_at);
+function geminiKey() { return localStorage.getItem('forge_gemini_key') || localStorage.getItem('fuel_and_flow_gemini_key') || ''; }
+
+/* ---------- Domain-Operationen (auch vom AI Coach genutzt) ---------- */
+function nextId() {
+  let max = 0;
+  state.items.forEach(i => { const m = /^BL-(\d+)$/.exec(i.id); if (m) max = Math.max(max, +m[1]); });
+  return 'BL-' + String(max + 1).padStart(2, '0');
+}
+function getOpenTasks({ app_tag, priority, status } = {}) {
+  return live().filter(i => (status ? i.status === status : i.status !== 'DONE') && (!app_tag || i.app_tag === app_tag) && (!priority || i.priority === priority))
+    .map(({ id, app_tag, area, title, status, priority }) => ({ id, app_tag, area, title, status, priority }));
+}
+function addBacklogItem(a) {
+  const it = normalizeItem({ ...a, id: nextId(), status: 'OPEN' });
+  state.items.push(it); saveState(); return it;
+}
+function updateStatus({ id, status, priority }) {
+  const it = state.items.find(i => i.id === id && !i.deleted_at);
+  if (!it) return null;
+  if (STATUSES.includes(status)) it.status = status;
+  if (PRIOS.includes(priority)) it.priority = priority;
+  it.updated_at = nowIso(); saveState(); return it;
+}
+function deleteItem(id) {
+  const it = state.items.find(i => i.id === id); if (!it) return;
+  it.deleted_at = nowIso(); it.updated_at = it.deleted_at; saveState();
+}
+/* Merge: neuerer updated_at gewinnt. Liefert {added, updated, items} ohne State zu ändern, wenn dry=true */
+function mergeItems(remote, dry) {
+  const map = new Map(state.items.map(i => [i.id, i]));
+  let added = 0, updated = 0;
+  (Array.isArray(remote) ? remote : []).forEach(r => {
+    if (!r || !r.id) return;
+    const n = normalizeItem(r), l = map.get(n.id);
+    if (!l) { added++; if (!dry) map.set(n.id, n); }
+    else if (n.updated_at > l.updated_at) { updated++; if (!dry) map.set(n.id, n); }
+  });
+  if (!dry) state.items = [...map.values()];
+  return { added, updated };
+}
+function buildPrompt(it) {
+  const ac = it.acceptance_criteria.length ? it.acceptance_criteria.map(a => '- ' + a).join('\n') : '- (keine definiert)';
+  return `# Aufgabe ${it.id}: ${it.title}\n\n**Scope:** ${it.app_tag}${it.area ? ' / ' + it.area : ''}\n**Priorität:** ${PR_LABEL[it.priority]} | **Status:** ${ST_LABEL[it.status]}\n\n## Beschreibung\n${it.description || '-'}\n\n## Akzeptanzkriterien\n${ac}\n\n## Handover-Spezifikation\n${it.handover_spec || '-'}\n`;
+}
+function exportJson() { return JSON.stringify({ app: 'forge', exported_at: nowIso(), items: live() }, null, 2); }
+
+/* ---------- UI Helfer ---------- */
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), 2500); }
+async function copyText(txt, msg) { try { await navigator.clipboard.writeText(txt); toast(msg || 'Kopiert'); } catch (e) { prompt('Kopieren:', txt); } }
+function download(name, txt) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+function filtered() {
+  const q = ui.q.toLowerCase();
+  return live().filter(i => (ui.app === 'Alle' || i.app_tag === ui.app) && (!ui.prio || i.priority === ui.prio) &&
+    (!q || (i.id + ' ' + i.title + ' ' + i.description + ' ' + i.area).toLowerCase().includes(q)))
+    .sort((a, b) => PRIOS.indexOf(a.priority) - PRIOS.indexOf(b.priority) || b.updated_at.localeCompare(a.updated_at));
+}
+function card(i) {
+  const idx = STATUSES.indexOf(i.status);
+  return `<div class="bg-card hover:bg-cardHover border border-border rounded p-2 text-sm cursor-pointer" draggable="true" data-id="${esc(i.id)}">
+    <div class="flex justify-between text-xs"><span class="text-zinc-500">${esc(i.id)} · ${esc(i.app_tag)}${i.area ? ' · ' + esc(i.area) : ''}</span><span class="${PR_COLOR[i.priority]}">${PR_LABEL[i.priority]}</span></div>
+    <div class="font-medium my-1">${esc(i.title)}</div>
+    <div class="flex justify-end gap-1">
+      <button data-mv="-1" ${idx === 0 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">←</button>
+      <button data-mv="1" ${idx === STATUSES.length - 1 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">→</button>
+    </div></div>`;
+}
+function render() {
+  $('#pills').innerHTML = ['Alle', 'ember', 'Stash', 'Forge'].map(p => `<button data-app="${p}" class="px-3 py-1 rounded-full text-xs border ${ui.app === p ? 'bg-amber-500 text-black border-amber-500' : 'border-border bg-card'}">${p}</button>`).join('');
+  $('#viewToggle').textContent = ui.view === 'board' ? 'Liste' : 'Board';
+  const dot = c => `<span class="inline-block w-2 h-2 rounded-full ${c}"></span>`;
+  const col = { off: 'bg-zinc-600', ok: 'bg-emerald-500', busy: 'bg-amber-400', err: 'bg-red-500' };
+  $('#syncBadges').innerHTML = `${dot(col[ui.sb])}<span class="hidden sm:inline">DB</span> ${dot(col[ui.drive])}<span class="hidden sm:inline">Drive</span>`;
+  const items = filtered(), main = $('#main'), tabs = $('#tabs');
+  const mobile = matchMedia('(max-width:767px)').matches;
+  if (ui.view === 'list') {
+    tabs.classList.add('hidden');
+    main.innerHTML = `<div class="space-y-1">${items.map(card).join('') || '<p class="text-zinc-500">Keine Tickets.</p>'}</div>`;
+    return;
+  }
+  const cols = STATUSES;
+  tabs.classList.toggle('hidden', !mobile); tabs.classList.toggle('flex', mobile);
+  tabs.innerHTML = cols.map(s => `<button data-tab="${s}" class="flex-1 py-2 ${ui.tab === s ? 'border-b-2 border-amber-500 text-amber-400' : 'text-zinc-400'}">${ST_LABEL[s]} (${items.filter(i => i.status === s).length})</button>`).join('');
+  const shown = mobile ? [ui.tab] : cols;
+  main.innerHTML = `<div class="grid gap-3 ${mobile ? '' : 'grid-cols-4'}">${shown.map(s => `<div class="col rounded p-1 min-h-[8rem]" data-col="${s}"><h3 class="text-xs uppercase text-zinc-500 mb-2">${ST_LABEL[s]} (${items.filter(i => i.status === s).length})</h3><div class="space-y-2">${items.filter(i => i.status === s).map(card).join('')}</div></div>`).join('')}</div>`;
+}
+
+/* ---------- Ticket-Modal ---------- */
+function openTicket(id) {
+  const isNew = !id;
+  const it = isNew ? normalizeItem({ id: 'NEU', app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...state.items.find(i => i.id === id) };
+  const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-2 py-1">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
+  const inp = 'w-full bg-bg border border-border rounded px-2 py-1';
+  $('#ticketBody').innerHTML = `<form id="tForm" class="space-y-2 text-sm">
+    <div class="flex justify-between"><b>${isNew ? 'Neues Ticket' : esc(it.id)}</b><button type="button" data-close="dlgTicket">✕</button></div>
+    <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="${inp}">
+    <div class="grid grid-cols-2 gap-2">${sel('app_tag', APP_TAGS, it.app_tag)}<input name="area" value="${esc(it.area)}" placeholder="Bereich" class="${inp}">${sel('priority', PRIOS, it.priority, PR_LABEL)}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
+    <textarea name="description" rows="3" placeholder="Beschreibung" class="${inp}">${esc(it.description)}</textarea>
+    <textarea name="ac" rows="3" placeholder="Akzeptanzkriterien (eine pro Zeile)" class="${inp}">${esc(it.acceptance_criteria.join('\n'))}</textarea>
+    <textarea name="handover_spec" rows="6" placeholder="Handover-Spec (Markdown)" class="${inp} font-mono text-xs">${esc(it.handover_spec)}</textarea>
+    <div class="flex flex-wrap gap-2 justify-between">
+      <div class="flex gap-2"><button class="bg-amber-500 text-black rounded px-3 py-1">Speichern</button>
+      ${isNew ? '' : '<button type="button" id="tPrompt" class="border border-border rounded px-3 py-1">Antigravity-Prompt kopieren</button>'}</div>
+      ${isNew ? '' : '<button type="button" id="tDel" class="text-red-400 px-2">Löschen</button>'}
+    </div></form>`;
+  $('#dlgTicket').showModal();
+  $('#tForm').onsubmit = e => {
+    e.preventDefault();
+    const f = new FormData(e.target), d = Object.fromEntries(f);
+    const patch = { app_tag: d.app_tag, area: d.area.trim(), title: d.title.trim(), description: d.description, status: d.status, priority: d.priority, handover_spec: d.handover_spec, acceptance_criteria: d.ac.split('\n').map(s => s.trim()).filter(Boolean) };
+    if (isNew) addBacklogItem(patch);
+    else { Object.assign(state.items.find(i => i.id === id), patch, { updated_at: nowIso() }); saveState(); }
+    $('#dlgTicket').close();
+  };
+  if (!isNew) {
+    $('#tPrompt').onclick = () => copyText(buildPrompt(state.items.find(i => i.id === id)), 'Prompt kopiert');
+    $('#tDel').onclick = () => { if (confirm('Ticket löschen?')) { deleteItem(id); $('#dlgTicket').close(); } };
+  }
+}
+
+/* ---------- Import / Export ---------- */
+function openIO() {
+  $('#ioBody').innerHTML = `<div class="flex justify-between"><b>Import / Export</b><button data-close="dlgIO">✕</button></div>
+  <div class="flex flex-wrap gap-2 text-sm"><button id="ioCopy" class="border border-border rounded px-3 py-1">JSON kopieren</button><button id="ioDl" class="border border-border rounded px-3 py-1">JSON herunterladen</button>
+  <label class="border border-border rounded px-3 py-1 cursor-pointer">Datei wählen<input id="ioFile" type="file" accept=".json,application/json" class="hidden"></label></div>
+  <textarea id="ioText" rows="8" placeholder="JSON hier einfügen…" class="w-full bg-bg border border-border rounded p-2 text-xs font-mono"></textarea>
+  <div id="ioPrev" class="text-sm text-zinc-400"></div><button id="ioApply" disabled class="bg-amber-500 text-black rounded px-3 py-1 text-sm disabled:opacity-40">Importieren</button>`;
+  $('#dlgIO').showModal();
+  let parsed = null;
+  const preview = () => {
+    parsed = null; $('#ioApply').disabled = true;
+    const t = $('#ioText').value.trim(); if (!t) { $('#ioPrev').textContent = ''; return; }
+    try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : j.items; if (!Array.isArray(arr)) throw 0; const r = mergeItems(arr, true); parsed = arr; $('#ioPrev').textContent = `${r.added} neue Tickets, ${r.updated} aktualisierte Tickets erkannt`; $('#ioApply').disabled = !(r.added || r.updated); }
+    catch (e) { $('#ioPrev').textContent = 'Ungültiges JSON'; }
+  };
+  $('#ioText').oninput = preview;
+  $('#ioCopy').onclick = () => copyText(exportJson(), 'JSON kopiert');
+  $('#ioDl').onclick = () => download(`forge-backlog-${nowIso().slice(0, 10)}.json`, exportJson());
+  $('#ioFile').onchange = async e => { const f = e.target.files[0]; if (f) { $('#ioText').value = await f.text(); preview(); } };
+  $('#ioApply').onclick = () => { mergeItems(parsed); saveState(); $('#dlgIO').close(); toast('Importiert'); };
+}
+
+/* ---------- Supabase ---------- */
+function sbConf() { const s = state.settings; return s.sbUrl && s.sbKey && s.syncKey ? s : null; }
+function sbFetch(path, opt = {}) {
+  const s = sbConf();
+  return fetch(s.sbUrl.replace(/\/$/, '') + '/rest/v1/' + path, { ...opt, headers: { apikey: s.sbKey, Authorization: 'Bearer ' + s.sbKey, 'x-sync-key': s.syncKey, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+}
+async function sbPull() {
+  if (!sbConf()) return;
+  ui.sb = 'busy'; render();
+  try {
+    const r = await sbFetch('backlog_items?select=*'); if (!r.ok) throw new Error(await r.text());
+    const rows = (await r.json()).map(({ sync_key, ...x }) => x);
+    mergeItems(rows); ui.sb = 'ok'; saveState({ silent: true });
+  } catch (e) { ui.sb = 'err'; console.warn(e); toast('Supabase: ' + String(e.message).slice(0, 80)); render(); }
+}
+let sbTimer;
+function sbPushSoon() { if (!sbConf()) return; clearTimeout(sbTimer); sbTimer = setTimeout(sbPush, 1000); }
+async function sbPush() {
+  if (!sbConf()) return;
+  ui.sb = 'busy'; render();
+  try {
+    const rows = state.items.map(i => ({ ...i, sync_key: state.settings.syncKey, deleted_at: i.deleted_at || null }));
+    const r = await sbFetch('backlog_items?on_conflict=sync_key,id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
+    if (!r.ok) throw new Error(await r.text());
+    ui.sb = 'ok';
+  } catch (e) { ui.sb = 'err'; toast('Supabase: ' + String(e.message).slice(0, 80)); }
+  render();
+}
+changeListeners.push(sbPushSoon);
+
+/* ---------- Settings ---------- */
+function openSettings() {
+  const s = state.settings, inp = 'w-full bg-bg border border-border rounded px-2 py-1';
+  $('#settingsBody').innerHTML = `<form id="sForm" class="space-y-2 text-sm"><div class="flex justify-between"><b>Einstellungen</b><button type="button" data-close="dlgSettings">✕</button></div>
+  <h4 class="text-amber-400">Supabase</h4>
+  <input name="sbUrl" value="${esc(s.sbUrl)}" placeholder="https://xyz.supabase.co" class="${inp}">
+  <input name="sbKey" value="${esc(s.sbKey)}" placeholder="Anon Key" class="${inp}">
+  <input name="syncKey" value="${esc(s.syncKey)}" placeholder="Sync-Key (wie ember/Stash)" class="${inp}">
+  <div class="flex gap-2"><button type="button" id="sbPullBtn" class="border border-border rounded px-2 py-1">Aus DB laden</button><button type="button" id="sbPushBtn" class="border border-border rounded px-2 py-1">In DB schreiben</button></div>
+  <h4 class="text-amber-400">Google Drive</h4>
+  <input name="googleClientId" value="${esc(s.googleClientId)}" placeholder="OAuth Client-ID" class="${inp}">
+  <label class="flex gap-2"><input type="checkbox" name="driveAuto" ${s.driveAuto ? 'checked' : ''}> Auto-Sync (2 s Debounce)</label>
+  <div class="flex gap-2 flex-wrap"><button type="button" id="drConnect" class="border border-border rounded px-2 py-1">Mit Google Drive verbinden</button><button type="button" id="drPull" class="border border-border rounded px-2 py-1">Aus Drive laden</button><button type="button" id="drPush" class="border border-border rounded px-2 py-1">Nach Drive schreiben</button></div>
+  <div class="text-xs text-zinc-500">Datei-ID: ${esc(s.driveFileId || '–')}</div>
+  <h4 class="text-amber-400">Gemini</h4>
+  <input name="gkey" type="password" value="${esc(localStorage.getItem('forge_gemini_key') || '')}" placeholder="${geminiKey() && !localStorage.getItem('forge_gemini_key') ? 'ember-Key wird mitgenutzt' : 'API-Key'}" class="${inp}">
+  <select name="geminiModel" class="${inp}">${['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite'].map(m => `<option ${m === s.geminiModel ? 'selected' : ''}>${m}</option>`).join('')}</select>
+  <button class="bg-amber-500 text-black rounded px-3 py-1">Speichern</button>
+  <details class="text-xs text-zinc-500"><summary>SQL-Schema</summary>Siehe <code>schema.sql</code> im Repo.</details></form>`;
+  $('#dlgSettings').showModal();
+  const read = () => { const d = Object.fromEntries(new FormData($('#sForm'))); Object.assign(state.settings, { sbUrl: d.sbUrl.trim(), sbKey: d.sbKey.trim(), syncKey: d.syncKey.trim(), googleClientId: d.googleClientId.trim(), driveAuto: !!d.driveAuto, geminiModel: d.geminiModel }); if (d.gkey.trim()) localStorage.setItem('forge_gemini_key', d.gkey.trim()); else localStorage.removeItem('forge_gemini_key'); localStorage.setItem(LS_KEY, JSON.stringify(state)); };
+  $('#sForm').onsubmit = e => { e.preventDefault(); read(); $('#dlgSettings').close(); toast('Gespeichert'); };
+  $('#sbPullBtn').onclick = async () => { read(); await sbPull(); };
+  $('#sbPushBtn').onclick = async () => { read(); await sbPush(); };
+  $('#drConnect').onclick = () => { read(); driveConnect(); };
+  $('#drPull').onclick = () => { read(); drivePull(); };
+  $('#drPush').onclick = () => { read(); drivePush(); };
+}
+
+/* ---------- Events ---------- */
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.close) return $('#' + t.dataset.close).close();
+  if (t.dataset.app) { ui.app = t.dataset.app; return render(); }
+  if (t.dataset.tab) { ui.tab = t.dataset.tab; return render(); }
+  const c = t.closest('[data-id]'); if (!c || !c.closest('#main')) return;
+  if (t.dataset.mv) { const it = state.items.find(i => i.id === c.dataset.id); const n = STATUSES[STATUSES.indexOf(it.status) + +t.dataset.mv]; if (n) updateStatus({ id: it.id, status: n }); return; }
+  openTicket(c.dataset.id);
+});
+$('#q').oninput = e => { ui.q = e.target.value; render(); };
+$('#prio').onchange = e => { ui.prio = e.target.value; render(); };
+$('#viewToggle').onclick = () => { ui.view = ui.view === 'board' ? 'list' : 'board'; render(); };
+$('#btnSettings').onclick = openSettings;
+$('#btnIO').onclick = openIO;
+$('#fabNew').onclick = () => openTicket();
+document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('[data-id]'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
+document.addEventListener('dragover', e => { const c = e.target.closest && e.target.closest('[data-col]'); if (c) { e.preventDefault(); c.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const c = e.target.closest && e.target.closest('[data-col]'); if (c) c.classList.remove('over'); });
+document.addEventListener('drop', e => { const c = e.target.closest && e.target.closest('[data-col]'); if (!c) return; e.preventDefault(); c.classList.remove('over'); const id = e.dataTransfer.getData('text/plain'); if (id) updateStatus({ id, status: c.dataset.col }); });
+matchMedia('(max-width:767px)').addEventListener('change', render);
+render();
+sbPull();
