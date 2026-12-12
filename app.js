@@ -15,7 +15,21 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const nowIso = () => new Date().toISOString();
 
 /* ---------- State ---------- */
+/* Akzeptiert auch Fremdformate: ticket_id, apps[], status/priority in Klein-/Mischschreibung */
+function coerceItem(i) {
+  i = { ...i };
+  if (!i.id && i.ticket_id) i.id = i.ticket_id;
+  if (!i.app_tag && Array.isArray(i.apps) && i.apps.length) {
+    const a = i.apps.map(x => APP_TAGS.find(t => t.toLowerCase() === String(x).toLowerCase())).filter(Boolean);
+    i.app_tag = a.length === 1 ? a[0] : 'Shared';
+    if (i.apps.length > 1) i.description = '[Apps: ' + i.apps.join(', ') + ']\n' + (i.description || '');
+  }
+  if (typeof i.status === 'string') i.status = i.status.toUpperCase().replace(/[\s-]+/g, '_');
+  if (typeof i.priority === 'string') i.priority = i.priority.toUpperCase();
+  return i;
+}
 function normalizeItem(i) {
+  i = coerceItem(i);
   const t = nowIso();
   return {
     id: String(i.id || ''),
@@ -78,7 +92,7 @@ function mergeItems(remote, dry) {
   const map = new Map(state.items.map(i => [i.id, i]));
   let added = 0, updated = 0;
   (Array.isArray(remote) ? remote : []).forEach(r => {
-    if (!r || !r.id) return;
+    if (!r || !(r.id || r.ticket_id)) return;
     const n = normalizeItem(r), l = map.get(n.id);
     if (!l) { added++; if (!dry) map.set(n.id, n); }
     else if (n.updated_at > l.updated_at) { updated++; if (!dry) map.set(n.id, n); }
