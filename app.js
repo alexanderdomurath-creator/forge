@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261213-002';
+const APP_VERSION = 'v20261213-003';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -31,7 +31,7 @@ const ISSUE_TYPE_STYLE = {
 };
 
 let state = loadState();
-const ui = { app: 'Alle', q: '', prio: '', type: '', date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off' };
+const ui = { app: 'Alle', q: '', prio: '', type: '', date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off', bulk: false, selected: new Set() };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -182,6 +182,60 @@ function updateStatus({ id, status, priority, issue_type, completion_note, user_
 function deleteItem(id) {
   const it = state.items.find(i => i.id === id); if (!it) return;
   it.deleted_at = nowIso(); it.updated_at = it.deleted_at; saveState();
+}
+function pruneSelected() {
+  const liveIds = new Set(live().map(i => i.id));
+  for (const id of ui.selected) {
+    if (!liveIds.has(id)) ui.selected.delete(id);
+  }
+}
+function toggleBulkMode(force) {
+  const next = typeof force === 'boolean' ? force : !ui.bulk;
+  ui.bulk = next;
+  if (!ui.bulk) ui.selected.clear();
+  render();
+}
+function bulkUpdateSelected({ status, priority, issue_type, app_tag, area }) {
+  const ids = [...ui.selected];
+  if (!ids.length) return 0;
+  const targets = live().filter(i => ui.selected.has(i.id));
+  if (!targets.length) return 0;
+  const hasArea = typeof area === 'string' && area.trim() !== '';
+  if (!status && !priority && !issue_type && !app_tag && !hasArea) {
+    toast('Bitte mindestens ein Feld zum Ändern auswählen');
+    return 0;
+  }
+  const t = nowIso();
+  const newlyDoneIds = new Set();
+  targets.forEach(it => {
+    const wasDone = it.status === 'DONE';
+    if (STATUSES.includes(status)) it.status = status;
+    if (PRIOS.includes(priority)) it.priority = priority;
+    if (ISSUE_TYPES.includes(issue_type)) it.issue_type = issue_type;
+    if (APP_TAGS.includes(app_tag)) it.app_tag = app_tag;
+    if (hasArea) it.area = area.trim();
+    it.updated_at = t;
+    if (!wasDone && it.status === 'DONE') newlyDoneIds.add(it.id);
+  });
+  if (newlyDoneIds.size) {
+    const openChildren = live().filter(c => newlyDoneIds.has(c.parent_id) && !ui.selected.has(c.id) && c.status !== 'DONE');
+    if (openChildren.length && confirm(`Sollen die ${openChildren.length} verknüpften Untertickets (${openChildren.map(c => c.id).join(', ')}) ebenfalls auf Erledigt gesetzt werden?`)) {
+      openChildren.forEach(c => { c.status = 'DONE'; c.updated_at = t; });
+    }
+  }
+  saveState();
+  toast(`${targets.length} ${targets.length === 1 ? 'Ticket' : 'Tickets'} aktualisiert`);
+  return targets.length;
+}
+function bulkDeleteSelected() {
+  const targets = live().filter(i => ui.selected.has(i.id));
+  if (!targets.length) return 0;
+  if (!confirm(`${targets.length} ausgewählte ${targets.length === 1 ? 'Ticket' : 'Tickets'} wirklich löschen?`)) return 0;
+  const t = nowIso();
+  targets.forEach(it => { it.deleted_at = t; it.updated_at = t; ui.selected.delete(it.id); });
+  saveState();
+  toast(`${targets.length} ${targets.length === 1 ? 'Ticket' : 'Tickets'} gelöscht`);
+  return targets.length;
 }
 /* Merge: neuerer updated_at gewinnt. Liefert {added, updated, items} ohne State zu ändern, wenn dry=true */
 function mergeItems(remote, dry) {
@@ -533,9 +587,13 @@ function card(i) {
     openBlockers.length ? `<span class="px-1.5 py-0.5 rounded bg-red-950/80 text-red-300">🔒 ${esc(openBlockers.join(', '))}</span>` : ''
   ].filter(Boolean).join(' ');
 
-  return `<div class="bg-card hover:bg-cardHover border border-border rounded p-2 text-sm cursor-pointer" draggable="true" data-id="${esc(i.id)}">
+  const isSel = ui.bulk && ui.selected.has(i.id);
+  const cardBorder = isSel ? 'border-amber-500 bg-amber-950/20 ring-1 ring-amber-500/40' : 'border-border bg-card hover:bg-cardHover';
+
+  return `<div class="${cardBorder} border rounded p-2 text-sm cursor-pointer transition-colors" draggable="${ui.bulk ? 'false' : 'true'}" data-id="${esc(i.id)}">
     <div class="flex justify-between items-center gap-1.5 text-xs">
       <div class="flex items-center gap-1.5 min-w-0">
+        ${ui.bulk ? `<input type="checkbox" ${isSel ? 'checked' : ''} aria-label="${esc(i.id)} auswählen" class="accent-amber-500 w-3.5 h-3.5 shrink-0 cursor-pointer">` : ''}
         <span class="text-zinc-500 font-mono shrink-0">${esc(i.id)}</span>
         ${appBadge(i.app_tag)}
         ${typeBadge(i.issue_type)}
@@ -548,12 +606,99 @@ function card(i) {
     <div class="flex justify-between items-center gap-1 mt-1">
       <span class="text-[11px] text-zinc-500">${esc(formatDateDe(i.created_at))}</span>
       <div class="flex gap-1">
-        <button data-mv="-1" ${idx === 0 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">←</button>
-        <button data-mv="1" ${idx === STATUSES.length - 1 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">→</button>
+        ${ui.bulk
+          ? `<button type="button" data-open-ticket="1" title="Ticket öffnen" class="px-2 py-0.5 text-[11px] border border-border rounded text-zinc-400 hover:text-zinc-100 hover:bg-cardHover">Öffnen</button>`
+          : `<button data-mv="-1" ${idx === 0 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">←</button>
+        <button data-mv="1" ${idx === STATUSES.length - 1 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">→</button>`}
       </div>
     </div></div>`;
 }
+function renderBulkBar(visibleItems) {
+  const bar = $('#bulkBar');
+  if (!bar) return;
+  if (!ui.bulk) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  const prevStatus = $('#bulkStatus')?.value || '';
+  const prevPrio = $('#bulkPrio')?.value || '';
+  const prevType = $('#bulkType')?.value || '';
+  const prevApp = $('#bulkApp')?.value || '';
+  const prevArea = $('#bulkArea')?.value || '';
+
+  const selCount = ui.selected.size;
+  const visCount = visibleItems.length;
+  const allVisSelected = visCount > 0 && visibleItems.every(i => ui.selected.has(i.id));
+  const dis = selCount === 0 ? 'disabled' : '';
+
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-amber-400">${selCount} ausgewählt</span>
+        <button type="button" id="bulkSelectAll" ${visCount === 0 ? 'disabled' : ''} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40">${allVisSelected ? 'Sichtbare abwählen' : `Alle sichtbaren (${visCount})`}</button>
+        <button type="button" id="bulkClear" ${dis} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40">Keine</button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="bulkDelete" ${dis} class="px-2.5 py-1 rounded border border-red-800/70 bg-red-950/60 text-red-300 hover:bg-red-900/60 disabled:opacity-40">🗑 Löschen</button>
+        <button type="button" id="bulkExit" class="px-2 py-1 rounded border border-border bg-bg text-zinc-300 hover:bg-cardHover">✕ Beenden</button>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+      <select id="bulkStatus" ${dis} class="bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Status">
+        <option value="">Status…</option>
+        ${STATUSES.map(s => `<option value="${s}" ${prevStatus === s ? 'selected' : ''}>${ST_LABEL[s]}</option>`).join('')}
+      </select>
+      <select id="bulkPrio" ${dis} class="bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neue Priorität">
+        <option value="">Prio…</option>
+        ${PRIOS.map(p => `<option value="${p}" ${prevPrio === p ? 'selected' : ''}>${PR_LABEL[p]}</option>`).join('')}
+      </select>
+      <select id="bulkType" ${dis} class="bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Typ">
+        <option value="">Typ…</option>
+        ${ISSUE_TYPES.map(t => `<option value="${t}" ${prevType === t ? 'selected' : ''}>${ISSUE_TYPE_LABEL[t]}</option>`).join('')}
+      </select>
+      <select id="bulkApp" ${dis} class="bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neue App">
+        <option value="">App…</option>
+        ${APP_TAGS.map(a => `<option value="${a}" ${prevApp === a ? 'selected' : ''}>${APP_LABEL[a] || a}</option>`).join('')}
+      </select>
+      <input id="bulkArea" type="text" value="${esc(prevArea)}" ${dis} placeholder="Bereich…" class="w-28 sm:w-32 bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Bereich (leer lassen = unverändert)">
+      <button type="button" id="bulkApply" ${dis} class="ml-auto px-3 py-1.5 rounded bg-amber-500 text-black font-medium hover:bg-amber-400 disabled:opacity-40">Anwenden</button>
+    </div>`;
+
+  $('#bulkSelectAll').onclick = () => {
+    if (allVisSelected) visibleItems.forEach(i => ui.selected.delete(i.id));
+    else visibleItems.forEach(i => ui.selected.add(i.id));
+    render();
+  };
+  $('#bulkClear').onclick = () => { ui.selected.clear(); render(); };
+  $('#bulkExit').onclick = () => toggleBulkMode(false);
+  $('#bulkDelete').onclick = bulkDeleteSelected;
+  $('#bulkApply').onclick = () => {
+    const count = bulkUpdateSelected({
+      status: $('#bulkStatus').value,
+      priority: $('#bulkPrio').value,
+      issue_type: $('#bulkType').value,
+      app_tag: $('#bulkApp').value,
+      area: $('#bulkArea').value
+    });
+    if (count > 0) {
+      if ($('#bulkStatus')) $('#bulkStatus').value = '';
+      if ($('#bulkPrio')) $('#bulkPrio').value = '';
+      if ($('#bulkType')) $('#bulkType').value = '';
+      if ($('#bulkApp')) $('#bulkApp').value = '';
+      if ($('#bulkArea')) $('#bulkArea').value = '';
+    }
+  };
+}
 function render() {
+  pruneSelected();
+  const bulkBtn = $('#bulkToggle');
+  if (bulkBtn) {
+    bulkBtn.className = ui.bulk
+      ? 'bg-amber-500 text-black border border-amber-500 rounded px-2.5 py-1 text-sm font-medium'
+      : 'bg-card border border-border rounded px-2.5 py-1 text-sm hover:bg-cardHover';
+  }
   const years = new Set(live().map(i => toLocalDateStr(i.created_at).slice(0, 4)).filter(Boolean));
   if (ui.year) years.add(ui.year);
   const yearOpts = [...years].sort((a, b) => b.localeCompare(a));
@@ -581,17 +726,27 @@ function render() {
   const col = { off: 'bg-zinc-600', ok: 'bg-emerald-500', busy: 'bg-amber-400', err: 'bg-red-500' };
   $('#syncBadges').innerHTML = `${dot(col[ui.sb])}<span class="hidden sm:inline">DB</span> ${dot(col[ui.drive])}<span class="hidden sm:inline">Drive</span>`;
   const items = filtered(), main = $('#main'), tabs = $('#tabs');
+  main.classList.toggle('pb-36', ui.bulk);
   const mobile = matchMedia('(max-width:767px)').matches;
   if (ui.view === 'list') {
     tabs.classList.add('hidden');
     main.innerHTML = `<div class="space-y-1">${items.map(card).join('') || '<p class="text-zinc-500">Keine Tickets.</p>'}</div>`;
+    renderBulkBar(items);
     return;
   }
   const cols = STATUSES;
   tabs.classList.toggle('hidden', !mobile); tabs.classList.toggle('flex', mobile);
   tabs.innerHTML = cols.map(s => `<button data-tab="${s}" class="flex-1 py-2 ${ui.tab === s ? 'border-b-2 border-amber-500 text-amber-400' : 'text-zinc-400'}">${ST_LABEL[s]} (${items.filter(i => i.status === s).length})</button>`).join('');
   const shown = mobile ? [ui.tab] : cols;
-  main.innerHTML = `<div class="grid gap-3 ${mobile ? '' : 'grid-cols-3'}">${shown.map(s => `<div class="col rounded p-1 min-h-[8rem]" data-col="${s}"><h3 class="text-xs uppercase text-zinc-500 mb-2">${ST_LABEL[s]} (${items.filter(i => i.status === s).length})</h3><div class="space-y-2">${items.filter(i => i.status === s).map(card).join('')}</div></div>`).join('')}</div>`;
+  main.innerHTML = `<div class="grid gap-3 ${mobile ? '' : 'grid-cols-3'}">${shown.map(s => {
+    const colItems = items.filter(i => i.status === s);
+    const colAllSel = colItems.length > 0 && colItems.every(i => ui.selected.has(i.id));
+    const colSelBtn = ui.bulk && colItems.length
+      ? `<button type="button" data-col-select="${s}" class="text-[11px] px-1.5 py-0.5 rounded border border-border text-zinc-400 hover:text-amber-400 hover:border-amber-500/50">${colAllSel ? 'Keine' : 'Alle'}</button>`
+      : '';
+    return `<div class="col rounded p-1 min-h-[8rem]" data-col="${s}"><div class="flex items-center justify-between mb-2"><h3 class="text-xs uppercase text-zinc-500">${ST_LABEL[s]} (${colItems.length})</h3>${colSelBtn}</div><div class="space-y-2">${colItems.map(card).join('')}</div></div>`;
+  }).join('')}</div>`;
+  renderBulkBar(items);
 }
 
 /* ---------- Ticket-Modal ---------- */
@@ -1453,10 +1608,25 @@ document.addEventListener('click', e => {
   const appBtn = t.closest('[data-app]');
   if (appBtn) { ui.app = appBtn.dataset.app; return render(); }
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return render(); }
+  if (t.dataset.colSelect) {
+    const colItems = filtered().filter(i => i.status === t.dataset.colSelect);
+    const allSel = colItems.length > 0 && colItems.every(i => ui.selected.has(i.id));
+    if (allSel) colItems.forEach(i => ui.selected.delete(i.id));
+    else colItems.forEach(i => ui.selected.add(i.id));
+    return render();
+  }
   const c = t.closest('[data-id]'); if (!c || !c.closest('#main')) return;
+  if (t.dataset.openTicket) { openTicket(c.dataset.id); return; }
+  if (ui.bulk) {
+    const id = c.dataset.id;
+    if (ui.selected.has(id)) ui.selected.delete(id);
+    else ui.selected.add(id);
+    return render();
+  }
   if (t.dataset.mv) { const it = state.items.find(i => i.id === c.dataset.id); if (!it) return; const n = STATUSES[STATUSES.indexOf(it.status) + +t.dataset.mv]; if (n) updateStatus({ id: it.id, status: n }); return; }
   openTicket(c.dataset.id);
 });
+$('#bulkToggle').onclick = () => toggleBulkMode();
 $('#q').oninput = e => { ui.q = e.target.value; render(); };
 $('#prio').onchange = e => { ui.prio = e.target.value; render(); };
 $('#fType').onchange = e => { ui.type = e.target.value; render(); };

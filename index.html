@@ -25,6 +25,7 @@
     <input id="q" type="search" placeholder="Suche…" class="w-full order-last sm:order-none sm:w-60 md:w-72 bg-card border border-border rounded px-2.5 py-1 text-sm focus:outline-none focus:border-amber-500/70">
     <div class="ml-auto flex items-center gap-1.5 shrink-0">
       <span id="syncBadges" class="flex items-center gap-1 text-xs pr-1"></span>
+      <button id="bulkToggle" type="button" class="bg-card border border-border rounded px-2.5 py-1 text-sm hover:bg-cardHover" title="Massenbearbeitung umschalten">☑ Auswahl</button>
       <button id="viewToggle" class="bg-card border border-border rounded px-2.5 py-1 text-sm hover:bg-cardHover">Liste</button>
       <button id="btnNewMd" class="bg-card border border-border rounded px-2 py-1 text-sm hover:bg-cardHover" title="Ticket aus Markdown anlegen">MD＋</button>
       <button id="btnIO" class="bg-card border border-border rounded px-2 py-1 text-sm hover:bg-cardHover" title="Import / Export">⇅</button>
@@ -74,9 +75,10 @@
   <div id="aiLog" class="flex-1 overflow-auto p-3 space-y-2 text-sm"></div>
   <form id="aiForm" class="p-2 border-t border-border flex gap-1"><input id="aiInput" class="flex-1 bg-bg border border-border rounded px-2 py-1 text-sm" placeholder="z. B. Lege ein Ticket für ember an…"><button type="button" id="aiMic" class="px-2">🎤</button><button class="bg-amber-500 text-black rounded px-3">Senden</button></form>
 </aside>
+<div id="bulkBar" class="hidden fixed bottom-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[96vw] sm:max-w-4xl z-30 bg-card/95 backdrop-blur border border-amber-500/40 rounded-lg shadow-2xl p-3 space-y-2"></div>
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-4 z-50 bg-zinc-800 text-sm px-3 py-2 rounded hidden"></div>
 
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 <script src="drive-sync.js?v=2"></script>
 <script src="gemini-coach.js?v=4"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
