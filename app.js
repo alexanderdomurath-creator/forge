@@ -67,6 +67,7 @@ function normalizeItem(i) {
     acceptance_criteria: Array.isArray(i.acceptance_criteria) ? i.acceptance_criteria.map(String) : [],
     handover_spec: String(i.handover_spec || ''),
     completion_note: String(i.completion_note || ''),
+    user_guide: String(i.user_guide || ''),
     parent_id: i.parent_id ? String(i.parent_id).trim().toUpperCase() : null,
     depends_on: [...new Set(deps)],
     created_at: i.created_at || t,
@@ -113,13 +114,14 @@ function addBacklogItem(a) {
   const it = normalizeItem({ ...a, id: nextId(), status: STATUSES.includes(a.status) ? a.status : 'OPEN' });
   state.items.push(it); saveState(); return it;
 }
-function updateStatus({ id, status, priority, completion_note }) {
+function updateStatus({ id, status, priority, completion_note, user_guide }) {
   const it = state.items.find(i => i.id === id && !i.deleted_at);
   if (!it) return null;
   const wasDone = it.status === 'DONE';
   if (STATUSES.includes(status)) it.status = status;
   if (PRIOS.includes(priority)) it.priority = priority;
   if (typeof completion_note === 'string') it.completion_note = completion_note;
+  if (typeof user_guide === 'string') it.user_guide = user_guide;
   it.updated_at = nowIso();
 
   if (!wasDone && it.status === 'DONE') {
@@ -167,7 +169,7 @@ function buildTicketMarkdown(it, { includeNote = false } = {}) {
     it.handover_spec || '-'
   ];
   if (includeNote) {
-    parts.push('', '## Umsetzungsnotiz', it.completion_note || '-');
+    parts.push('', '## Umsetzungsnotiz', it.completion_note || '-', '', '## Anwenderanleitung', it.user_guide || '-');
   }
   return parts.join('\n') + '\n';
 }
@@ -187,6 +189,7 @@ function parseTicketMarkdown(md) {
     if (/^(akzeptanzkriterien|acceptance\s*criteria)$/.test(k)) return 'acceptance_criteria';
     if (/^(handover-?spezifikation|handover-?spec|spezifikation|spec)$/.test(k)) return 'handover_spec';
     if (/^(umsetzungsnotiz(?:en)?|completion\s*note|fertigstellungskommentar)$/.test(k)) return 'completion_note';
+    if (/^(anwenderanleitung|benutzeranleitung|anleitung|user\s*guide)$/.test(k)) return 'user_guide';
     return null;
   };
   for (const raw of lines) {
@@ -266,6 +269,7 @@ function parseTicketMarkdown(md) {
   if (sections.description) res.description = cleanText(sections.description);
   if (sections.handover_spec) res.handover_spec = cleanText(sections.handover_spec);
   if (sections.completion_note) res.completion_note = cleanText(sections.completion_note);
+  if (sections.user_guide) res.user_guide = cleanText(sections.user_guide);
   if (sections.acceptance_criteria) {
     res.acceptance_criteria = sections.acceptance_criteria
       .map(l => l.trim().replace(/^(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/, '').trim())
@@ -539,6 +543,7 @@ function openTicket(id, initialMd = '') {
           ${tabBtn('ac', 'Akzeptanzkriterien', `<span class="ml-1.5 text-xs px-1.5 py-0.2 rounded bg-bg border border-border text-zinc-300 ${acCount ? '' : 'hidden'}">${acCount}</span>`)}
           ${tabBtn('spec', 'Handover-Spec', dot('spec', !!it.handover_spec.trim()))}
           ${tabBtn('note', 'Umsetzungsnotiz', dot('note', !!it.completion_note.trim(), 'bg-emerald-400'))}
+          ${tabBtn('guide', 'Anwenderanleitung', dot('guide', !!it.user_guide.trim(), 'bg-sky-400'))}
         </div>
 
         <div data-panel="desc" class="t-panel flex-1 min-h-0 flex flex-col">
@@ -582,6 +587,14 @@ function openTicket(id, initialMd = '') {
           </div>
           <textarea name="completion_note" placeholder="Fertigstellungskommentar / Umsetzungsnotizen (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.completion_note)}</textarea>
           <div id="notePreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
+        </div>
+        <div data-panel="guide" class="t-panel hidden flex-1 min-h-0 flex flex-col">
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <span class="text-xs text-zinc-400">Markdown-Anwenderanleitung</span>
+            <button type="button" id="guideModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
+          </div>
+          <textarea name="user_guide" placeholder="Anwenderanleitung für die neue Funktionalität (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-sky-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.user_guide)}</textarea>
+          <div id="guidePreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-sky-900/60 rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
         </div>
       </div>
 
@@ -726,6 +739,7 @@ function openTicket(id, initialMd = '') {
   const descSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="description"]'), $('#descPreview'), $('#descModeBtn'), !!it.description.trim());
   const specSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="handover_spec"]'), $('#specPreview'), $('#specModeBtn'), !!it.handover_spec.trim());
   const noteSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="completion_note"]'), $('#notePreview'), $('#noteModeBtn'), !!it.completion_note.trim());
+  const guideSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="user_guide"]'), $('#guidePreview'), $('#guideModeBtn'), !!it.user_guide.trim());
 
   const syncTabDots = () => {
     const form = $('#tForm');
@@ -733,8 +747,9 @@ function openTicket(id, initialMd = '') {
     setDot('desc', form.elements.description.value);
     setDot('spec', form.elements.handover_spec.value);
     setDot('note', form.elements.completion_note.value);
+    setDot('guide', form.elements.user_guide.value);
   };
-  ['description', 'handover_spec', 'completion_note'].forEach(n => {
+  ['description', 'handover_spec', 'completion_note', 'user_guide'].forEach(n => {
     $('#tForm').elements[n].addEventListener('input', syncTabDots);
   });
   const syncAppBadge = () => { const b = $('#tAppBadge'); if (b) b.innerHTML = appBadge($('#tForm').elements.app_tag.value); };
@@ -754,6 +769,7 @@ function openTicket(id, initialMd = '') {
     if (p.description !== undefined) { form.elements.description.value = p.description; descSync(); }
     if (p.handover_spec !== undefined) { form.elements.handover_spec.value = p.handover_spec; specSync(); }
     if (p.completion_note !== undefined) { form.elements.completion_note.value = p.completion_note; noteSync(); }
+    if (p.user_guide !== undefined) { form.elements.user_guide.value = p.user_guide; guideSync(); }
     if (p.acceptance_criteria !== undefined) {
       acItems = [...p.acceptance_criteria];
       syncAcArea();
@@ -805,6 +821,7 @@ function openTicket(id, initialMd = '') {
       priority: d.priority || it.priority,
       handover_spec: d.handover_spec ?? it.handover_spec,
       completion_note: d.completion_note ?? it.completion_note,
+      user_guide: d.user_guide ?? it.user_guide,
       acceptance_criteria: (d.ac ?? '').split('\n').map(s => s.trim()).filter(Boolean)
     };
   };
@@ -842,6 +859,7 @@ function openTicket(id, initialMd = '') {
       depends_on: [...new Set(deps)],
       handover_spec: d.handover_spec,
       completion_note: d.completion_note,
+      user_guide: d.user_guide,
       acceptance_criteria: d.ac.split('\n').map(s => s.trim()).filter(Boolean)
     };
     if (isNew) {

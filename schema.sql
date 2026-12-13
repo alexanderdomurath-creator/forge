@@ -10,6 +10,7 @@ create table if not exists public.backlog_items (
   priority text not null default 'MEDIUM' check (priority in ('HIGH','MEDIUM','LOW')),
   acceptance_criteria jsonb not null default '[]'::jsonb,
   handover_spec text not null default '',
+  user_guide text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,

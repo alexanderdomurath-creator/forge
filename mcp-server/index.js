@@ -23,7 +23,7 @@ const out = o => ({ content: [{ type: 'text', text: JSON.stringify(o, null, 2) }
 const server = new McpServer({ name: 'forge', version: '1.0.0' });
 server.tool('get_open_tasks', 'Tickets filtern (Standard: nicht erledigt)', { app_tag: z.enum(APP).optional(), priority: z.enum(PR).optional(), status: z.enum(ST).optional() },
   async ({ app_tag, priority, status }) => out((await all()).filter(i => (status ? i.status === status : i.status !== 'DONE') && (!app_tag || i.app_tag === app_tag) && (!priority || i.priority === priority))));
-server.tool('add_backlog_item', 'Neues Ticket anlegen', { app_tag: z.enum(APP), area: z.string().default(''), title: z.string(), description: z.string().default(''), priority: z.enum(PR), handover_spec: z.string().default('') },
+server.tool('add_backlog_item', 'Neues Ticket anlegen', { app_tag: z.enum(APP), area: z.string().default(''), title: z.string(), description: z.string().default(''), priority: z.enum(PR), handover_spec: z.string().default(''), user_guide: z.string().default('') },
   async a => {
     const items = useDb ? await all() : readFile(), t = new Date().toISOString();
     const it = { ...a, id: nextId(items), status: 'OPEN', acceptance_criteria: [], created_at: t, updated_at: t };
