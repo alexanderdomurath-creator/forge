@@ -10,12 +10,20 @@ create table if not exists public.backlog_items (
   priority text not null default 'MEDIUM' check (priority in ('HIGH','MEDIUM','LOW')),
   acceptance_criteria jsonb not null default '[]'::jsonb,
   handover_spec text not null default '',
+  completion_note text not null default '',
   user_guide text not null default '',
+  parent_id text,
+  depends_on jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
   primary key (sync_key, id)
 );
+alter table public.backlog_items
+  add column if not exists completion_note text not null default '',
+  add column if not exists user_guide text not null default '',
+  add column if not exists parent_id text,
+  add column if not exists depends_on jsonb not null default '[]'::jsonb;
 create index if not exists backlog_items_status_idx on public.backlog_items (sync_key, status, priority);
 create index if not exists backlog_items_app_idx on public.backlog_items (sync_key, app_tag);
 create index if not exists backlog_items_upd_idx on public.backlog_items (sync_key, updated_at desc);
@@ -28,3 +36,4 @@ create policy backlog_items_tenant on public.backlog_items for all to anon, auth
 -- Rechte fuer die API-Rollen (neuere Supabase-Projekte vergeben sie nicht automatisch)
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.backlog_items to anon, authenticated;
+notify pgrst, 'reload schema';
