@@ -7,7 +7,7 @@ import fs from 'node:fs';
 
 const { SUPABASE_URL, SUPABASE_KEY, SYNC_KEY, FORGE_FILE } = process.env;
 const useDb = !!(SUPABASE_URL && SUPABASE_KEY && SYNC_KEY);
-const APP = ['ember', 'Stash', 'Forge', 'Shared'], ST = ['OPEN', 'IN_PROGRESS', 'REVIEW', 'DONE'], PR = ['HIGH', 'MEDIUM', 'LOW'];
+const APP = ['ember', 'Stash', 'Forge', 'Shared'], ST = ['OPEN', 'IN_PROGRESS', 'DONE'], PR = ['HIGH', 'MEDIUM', 'LOW'];
 
 async function db(path, opt = {}) {
   const r = await fetch(SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/' + path, { ...opt, headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'x-sync-key': SYNC_KEY, 'Content-Type': 'application/json', ...(opt.headers || {}) } });

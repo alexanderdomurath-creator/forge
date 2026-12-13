@@ -6,7 +6,7 @@ create table if not exists public.backlog_items (
   area text not null default '',
   title text not null,
   description text not null default '',
-  status text not null default 'OPEN' check (status in ('OPEN','IN_PROGRESS','REVIEW','DONE')),
+  status text not null default 'OPEN' check (status in ('OPEN','IN_PROGRESS','DONE')),
   priority text not null default 'MEDIUM' check (priority in ('HIGH','MEDIUM','LOW')),
   acceptance_criteria jsonb not null default '[]'::jsonb,
   handover_spec text not null default '',

@@ -17,9 +17,9 @@ const APP_STYLE = {
   Forge: { badge: 'bg-amber-950/70 text-amber-300 border-amber-800/60', pill: 'bg-amber-500 text-black border-amber-500' },
   Shared: { badge: 'bg-sky-950/70 text-sky-300 border-sky-800/60', pill: 'bg-sky-500 text-black border-sky-500' }
 };
-const STATUSES = ['OPEN', 'IN_PROGRESS', 'REVIEW', 'DONE'];
+const STATUSES = ['OPEN', 'IN_PROGRESS', 'DONE'];
 const PRIOS = ['HIGH', 'MEDIUM', 'LOW'];
-const ST_LABEL = { OPEN: 'Offen', IN_PROGRESS: 'In Arbeit', REVIEW: 'Review', DONE: 'Erledigt' };
+const ST_LABEL = { OPEN: 'Offen', IN_PROGRESS: 'In Arbeit', DONE: 'Erledigt' };
 const PR_LABEL = { HIGH: 'Hoch', MEDIUM: 'Mittel', LOW: 'Niedrig' };
 const PR_COLOR = { HIGH: 'text-red-400', MEDIUM: 'text-amber-400', LOW: 'text-zinc-400' };
 
@@ -62,7 +62,7 @@ function normalizeItem(i) {
     area: String(i.area || ''),
     title: String(i.title || '(ohne Titel)'),
     description: String(i.description || ''),
-    status: STATUSES.includes(i.status) ? i.status : 'OPEN',
+    status: STATUSES.includes(i.status) ? i.status : (i.status === 'REVIEW' ? 'IN_PROGRESS' : 'OPEN'),
     priority: PRIOS.includes(i.priority) ? i.priority : 'MEDIUM',
     acceptance_criteria: Array.isArray(i.acceptance_criteria) ? i.acceptance_criteria.map(String) : [],
     handover_spec: String(i.handover_spec || ''),
@@ -226,7 +226,6 @@ function parseTicketMarkdown(md) {
     const v = val.trim().replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
     if (/^(umgesetzt|fertig|abgeschlossen|erledigt|done)$/.test(v)) return 'DONE';
     if (/^(in\s*arbeit|in_progress|wip)$/.test(v)) return 'IN_PROGRESS';
-    if (/^(review|prüfung)$/.test(v)) return 'REVIEW';
     if (/^(offen|open|todo)$/.test(v)) return 'OPEN';
     return null;
   };
@@ -348,7 +347,7 @@ function render() {
   tabs.classList.toggle('hidden', !mobile); tabs.classList.toggle('flex', mobile);
   tabs.innerHTML = cols.map(s => `<button data-tab="${s}" class="flex-1 py-2 ${ui.tab === s ? 'border-b-2 border-amber-500 text-amber-400' : 'text-zinc-400'}">${ST_LABEL[s]} (${items.filter(i => i.status === s).length})</button>`).join('');
   const shown = mobile ? [ui.tab] : cols;
-  main.innerHTML = `<div class="grid gap-3 ${mobile ? '' : 'grid-cols-4'}">${shown.map(s => `<div class="col rounded p-1 min-h-[8rem]" data-col="${s}"><h3 class="text-xs uppercase text-zinc-500 mb-2">${ST_LABEL[s]} (${items.filter(i => i.status === s).length})</h3><div class="space-y-2">${items.filter(i => i.status === s).map(card).join('')}</div></div>`).join('')}</div>`;
+  main.innerHTML = `<div class="grid gap-3 ${mobile ? '' : 'grid-cols-3'}">${shown.map(s => `<div class="col rounded p-1 min-h-[8rem]" data-col="${s}"><h3 class="text-xs uppercase text-zinc-500 mb-2">${ST_LABEL[s]} (${items.filter(i => i.status === s).length})</h3><div class="space-y-2">${items.filter(i => i.status === s).map(card).join('')}</div></div>`).join('')}</div>`;
 }
 
 /* ---------- Ticket-Modal ---------- */
