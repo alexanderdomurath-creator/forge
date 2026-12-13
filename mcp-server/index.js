@@ -7,7 +7,7 @@ import fs from 'node:fs';
 
 const { SUPABASE_URL, SUPABASE_KEY, SYNC_KEY, FORGE_FILE } = process.env;
 const useDb = !!(SUPABASE_URL && SUPABASE_KEY && SYNC_KEY);
-const APP = ['ember', 'Stash', 'Forge', 'Shared'], ST = ['OPEN', 'IN_PROGRESS', 'DONE'], PR = ['HIGH', 'MEDIUM', 'LOW'];
+const APP = ['ember', 'Stash', 'Forge', 'Shared'], ST = ['OPEN', 'IN_PROGRESS', 'DONE'], PR = ['HIGH', 'MEDIUM', 'LOW'], TYPE = ['FEATURE', 'BUG'];
 
 async function db(path, opt = {}) {
   const r = await fetch(SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/' + path, { ...opt, headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'x-sync-key': SYNC_KEY, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
@@ -21,9 +21,9 @@ const nextId = items => 'BL-' + String(Math.max(0, ...items.map(i => +(/^BL-(\d+
 const out = o => ({ content: [{ type: 'text', text: JSON.stringify(o, null, 2) }] });
 
 const server = new McpServer({ name: 'forge', version: '1.0.0' });
-server.tool('get_open_tasks', 'Tickets filtern (Standard: nicht erledigt)', { app_tag: z.enum(APP).optional(), priority: z.enum(PR).optional(), status: z.enum(ST).optional() },
-  async ({ app_tag, priority, status }) => out((await all()).filter(i => (status ? i.status === status : i.status !== 'DONE') && (!app_tag || i.app_tag === app_tag) && (!priority || i.priority === priority))));
-server.tool('add_backlog_item', 'Neues Ticket anlegen', { app_tag: z.enum(APP), area: z.string().default(''), title: z.string(), description: z.string().default(''), priority: z.enum(PR), handover_spec: z.string().default(''), user_guide: z.string().default('') },
+server.tool('get_open_tasks', 'Tickets filtern (Standard: nicht erledigt)', { app_tag: z.enum(APP).optional(), issue_type: z.enum(TYPE).optional(), priority: z.enum(PR).optional(), status: z.enum(ST).optional() },
+  async ({ app_tag, issue_type, priority, status }) => out((await all()).filter(i => (status ? i.status === status : i.status !== 'DONE') && (!app_tag || i.app_tag === app_tag) && (!issue_type || (i.issue_type || 'FEATURE') === issue_type) && (!priority || i.priority === priority))));
+server.tool('add_backlog_item', 'Neues Ticket anlegen', { app_tag: z.enum(APP), issue_type: z.enum(TYPE).default('FEATURE'), area: z.string().default(''), title: z.string(), description: z.string().default(''), priority: z.enum(PR), handover_spec: z.string().default(''), user_guide: z.string().default('') },
   async a => {
     const items = useDb ? await all() : readFile(), t = new Date().toISOString();
     const it = { ...a, id: nextId(items), status: 'OPEN', acceptance_criteria: [], created_at: t, updated_at: t };
@@ -31,9 +31,9 @@ server.tool('add_backlog_item', 'Neues Ticket anlegen', { app_tag: z.enum(APP), 
     else writeFile([...items, it]);
     return out(it);
   });
-server.tool('update_status', 'Status/Priorität ändern', { id: z.string(), status: z.enum(ST).optional(), priority: z.enum(PR).optional() },
-  async ({ id, status, priority }) => {
-    const patch = { updated_at: new Date().toISOString(), ...(status && { status }), ...(priority && { priority }) };
+server.tool('update_status', 'Status/Priorität/Typ ändern', { id: z.string(), status: z.enum(ST).optional(), priority: z.enum(PR).optional(), issue_type: z.enum(TYPE).optional() },
+  async ({ id, status, priority, issue_type }) => {
+    const patch = { updated_at: new Date().toISOString(), ...(status && { status }), ...(priority && { priority }), ...(issue_type && { issue_type }) };
     if (useDb) { const r = await db(`backlog_items?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(patch) }); return out(r && r[0] ? r[0] : { error: 'nicht gefunden' }); }
     const items = readFile(), it = items.find(i => i.id === id);
     if (!it) return out({ error: 'nicht gefunden' });

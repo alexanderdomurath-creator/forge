@@ -19,12 +19,18 @@ const APP_STYLE = {
 };
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'DONE'];
 const PRIOS = ['HIGH', 'MEDIUM', 'LOW'];
+const ISSUE_TYPES = ['FEATURE', 'BUG'];
 const ST_LABEL = { OPEN: 'Offen', IN_PROGRESS: 'In Arbeit', DONE: 'Erledigt' };
 const PR_LABEL = { HIGH: 'Hoch', MEDIUM: 'Mittel', LOW: 'Niedrig' };
 const PR_COLOR = { HIGH: 'text-red-400', MEDIUM: 'text-amber-400', LOW: 'text-zinc-400' };
+const ISSUE_TYPE_LABEL = { FEATURE: 'Feature', BUG: 'Bug' };
+const ISSUE_TYPE_STYLE = {
+  FEATURE: 'bg-blue-950/70 text-blue-300 border-blue-800/60',
+  BUG: 'bg-rose-950/70 text-rose-300 border-rose-800/60'
+};
 
 let state = loadState();
-const ui = { app: 'Alle', q: '', prio: '', date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off' };
+const ui = { app: 'Alle', q: '', prio: '', type: '', date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off' };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,6 +79,11 @@ function coerceItem(i) {
   }
   if (typeof i.status === 'string') i.status = i.status.toUpperCase().replace(/[\s-]+/g, '_');
   if (typeof i.priority === 'string') i.priority = i.priority.toUpperCase();
+  const rawType = i.issue_type ?? i.type;
+  if (typeof rawType === 'string') {
+    const t = rawType.trim().toUpperCase();
+    i.issue_type = (t === 'BUG' || t === 'FEHLER' || t === 'FIX') ? 'BUG' : (t === 'FEATURE' || t === 'FEAT') ? 'FEATURE' : t;
+  }
   return i;
 }
 function normalizeItem(i) {
@@ -86,6 +97,7 @@ function normalizeItem(i) {
   return {
     id: String(i.id || ''),
     app_tag: APP_TAGS.includes(i.app_tag) ? i.app_tag : 'Shared',
+    issue_type: ISSUE_TYPES.includes(i.issue_type) ? i.issue_type : 'FEATURE',
     area: String(i.area || ''),
     title: String(i.title || '(ohne Titel)'),
     description: String(i.description || ''),
@@ -137,20 +149,21 @@ function nextId(used = usedIdNumbers()) {
   used.add(n);
   return 'BL-' + String(n).padStart(2, '0');
 }
-function getOpenTasks({ app_tag, priority, status } = {}) {
-  return live().filter(i => (status ? i.status === status : i.status !== 'DONE') && (!app_tag || i.app_tag === app_tag) && (!priority || i.priority === priority))
-    .map(({ id, app_tag, area, title, status, priority }) => ({ id, app_tag, area, title, status, priority }));
+function getOpenTasks({ app_tag, priority, status, issue_type } = {}) {
+  return live().filter(i => (status ? i.status === status : i.status !== 'DONE') && (!app_tag || i.app_tag === app_tag) && (!priority || i.priority === priority) && (!issue_type || i.issue_type === issue_type))
+    .map(({ id, app_tag, issue_type, area, title, status, priority }) => ({ id, app_tag, issue_type, area, title, status, priority }));
 }
 function addBacklogItem(a) {
   const it = normalizeItem({ ...a, id: nextId(), status: STATUSES.includes(a.status) ? a.status : 'OPEN' });
   state.items.push(it); saveState(); return it;
 }
-function updateStatus({ id, status, priority, completion_note, user_guide }) {
+function updateStatus({ id, status, priority, issue_type, completion_note, user_guide }) {
   const it = state.items.find(i => i.id === id && !i.deleted_at);
   if (!it) return null;
   const wasDone = it.status === 'DONE';
   if (STATUSES.includes(status)) it.status = status;
   if (PRIOS.includes(priority)) it.priority = priority;
+  if (ISSUE_TYPES.includes(issue_type)) it.issue_type = issue_type;
   if (typeof completion_note === 'string') it.completion_note = completion_note;
   if (typeof user_guide === 'string') it.user_guide = user_guide;
   it.updated_at = nowIso();
@@ -225,7 +238,7 @@ function buildTicketMarkdown(it, { includeNote = false } = {}) {
     `# ${includeNote ? '' : 'Aufgabe '}${it.id}: ${it.title}`,
     '',
     `**Scope:** ${APP_LABEL[it.app_tag] || it.app_tag.toLowerCase()}${it.area ? ' / ' + it.area : ''}`,
-    `**Priorität:** ${PR_LABEL[it.priority]} | **Status:** ${ST_LABEL[it.status]}${it.created_at ? ' | **Erfassungsdatum:** ' + formatDateDe(it.created_at) : ''}`,
+    `**Priorität:** ${PR_LABEL[it.priority]} | **Typ:** ${ISSUE_TYPE_LABEL[it.issue_type] || 'Feature'} | **Status:** ${ST_LABEL[it.status]}${it.created_at ? ' | **Erfassungsdatum:** ' + formatDateDe(it.created_at) : ''}`,
     '',
     '## Beschreibung',
     it.description || '-',
@@ -243,6 +256,125 @@ function buildTicketMarkdown(it, { includeNote = false } = {}) {
 }
 function buildPrompt(it) {
   return buildTicketMarkdown(it, { includeNote: false });
+}
+const LS_TEST_KEY = 'forge_test_cases_v1';
+function loadTestStore() {
+  try { const j = JSON.parse(localStorage.getItem(LS_TEST_KEY)); return j && typeof j === 'object' ? j : {}; } catch { return {}; }
+}
+function saveTestStore(store) {
+  try { localStorage.setItem(LS_TEST_KEY, JSON.stringify(store)); } catch (e) { console.warn(e); }
+}
+function getTicketTests(id) {
+  const entry = loadTestStore()[id];
+  return Array.isArray(entry?.cases) ? entry.cases : null;
+}
+function setTicketTests(id, cases) {
+  const store = loadTestStore();
+  store[id] = { updated_at: nowIso(), cases };
+  saveTestStore(store);
+}
+function splitStepExpected(line) {
+  const m = line.match(/^(.+?)\s*(?:→|->|=>)\s*(.+)$/);
+  return m ? { step: m[1].trim(), expected: m[2].trim() } : { step: line.trim(), expected: '' };
+}
+function deriveTestCases(it) {
+  const cases = [];
+  const pushCase = (c) => {
+    const id = 'TC-' + String(cases.length + 1).padStart(2, '0');
+    cases.push({
+      id,
+      category: c.category || 'Anleitung',
+      title: String(c.title || 'Testfall').trim(),
+      precondition: String(c.precondition || '').trim(),
+      steps: Array.isArray(c.steps) ? c.steps.map(s => String(s).trim()).filter(Boolean) : [],
+      expected: String(c.expected || '').trim(),
+      done: false
+    });
+  };
+
+  const guide = String(it.user_guide || '').replace(/\r\n?/g, '\n').trim();
+  if (guide) {
+    const groups = [];
+    let cur = { title: 'Anwenderanleitung prüfen', steps: [], expected: [] };
+    for (const raw of guide.split('\n')) {
+      const line = raw.trim();
+      if (!line) continue;
+      const h = line.match(/^#{1,4}\s+(.+)$/);
+      if (h) {
+        if (cur.steps.length) groups.push(cur);
+        cur = { title: h[1].trim(), steps: [], expected: [] };
+        continue;
+      }
+      const li = line.match(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/);
+      if (li) {
+        const { step, expected } = splitStepExpected(li[1]);
+        cur.steps.push(step);
+        if (expected) cur.expected.push(expected);
+      } else if (!cur.steps.length && !/^```/.test(line)) {
+        const { step, expected } = splitStepExpected(line);
+        cur.steps.push(step);
+        if (expected) cur.expected.push(expected);
+      }
+    }
+    if (cur.steps.length) groups.push(cur);
+    groups.forEach(g => pushCase({
+      category: 'Anleitung',
+      title: g.title,
+      precondition: it.app_tag ? `App „${APP_LABEL[it.app_tag] || it.app_tag}“ ist geöffnet.` : '',
+      steps: g.steps,
+      expected: g.expected.length ? g.expected.join('; ') : 'Ablauf entspricht der Anwenderanleitung ohne Fehler.'
+    }));
+  }
+
+  const acs = Array.isArray(it.acceptance_criteria) ? it.acceptance_criteria : [];
+  acs.forEach(ac => {
+    const clean = String(ac || '').replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').trim();
+    if (!clean) return;
+    pushCase({
+      category: 'Akzeptanz',
+      title: clean,
+      steps: [guide ? 'Aktion gemäß Anwenderanleitung durchführen.' : 'Betroffene Funktion im UI aufrufen und ausführen.'],
+      expected: clean
+    });
+  });
+
+  const edgeSrc = `${it.handover_spec || ''}\n${it.description || ''}`.replace(/\r\n?/g, '\n');
+  const edgeRx = /\b(fehler|error|ungültig|leer|offline|fallback|limit|validier|edge|grenz|timeout|duplikat|abbrechen)\b/i;
+  let edgeCount = 0;
+  for (const raw of edgeSrc.split('\n')) {
+    if (edgeCount >= 5) break;
+    const li = raw.trim().match(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/);
+    if (!li) continue;
+    const txt = li[1].trim();
+    if (!edgeRx.test(txt)) continue;
+    if (cases.some(c => c.title.toLowerCase() === txt.toLowerCase())) continue;
+    const { step, expected } = splitStepExpected(txt);
+    pushCase({
+      category: 'Randfall',
+      title: step,
+      steps: [`Rand-/Fehlerbedingung herstellen: ${step}`],
+      expected: expected || 'System reagiert kontrolliert ohne Absturz oder Datenverlust.'
+    });
+    edgeCount++;
+  }
+  return cases;
+}
+function buildTestCasesMarkdown(it, cases) {
+  const lines = [`# Testfälle ${it.id}: ${it.title || '(ohne Titel)'}`, ''];
+  if (!cases.length) {
+    lines.push('- (keine Testfälle vorhanden)');
+    return lines.join('\n') + '\n';
+  }
+  cases.forEach(c => {
+    lines.push(`- [${c.done ? 'x' : ' '}] **${c.id}** [${c.category}] ${c.title}`);
+    if (c.precondition) lines.push(`  - *Vorbedingung:* ${c.precondition}`);
+    if (c.steps.length) {
+      lines.push('  - *Schritte:*');
+      c.steps.forEach((s, i) => lines.push(`    ${i + 1}. ${s}`));
+    }
+    if (c.expected) lines.push(`  - *Erwartet:* ${c.expected}`);
+  });
+  return lines.join('\n') + '\n';
 }
 function parseTicketMarkdown(md) {
   const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
@@ -320,6 +452,9 @@ function parseTicketMarkdown(md) {
       } else if (k === 'priorität' || k === 'priority' || k === 'prio') {
         const p = findByLabel(v, PRIOS, PR_LABEL);
         if (p) res.priority = p;
+      } else if (k === 'typ' || k === 'type' || k === 'issue_type' || k === 'issue type') {
+        const tp = findByLabel(v, ISSUE_TYPES, ISSUE_TYPE_LABEL) || (/^(fehler|fix)$/i.test(v) ? 'BUG' : null);
+        if (tp) res.issue_type = tp;
       } else if (k === 'status') {
         const st = mapStatus(v);
         if (st) res.status = st;
@@ -360,10 +495,17 @@ function appBadge(tag) {
   const label = APP_LABEL[tag] || String(tag || '').toLowerCase();
   return `<span class="px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${esc(label)}</span>`;
 }
+function typeBadge(type) {
+  const t = ISSUE_TYPES.includes(type) ? type : 'FEATURE';
+  const st = ISSUE_TYPE_STYLE[t] || ISSUE_TYPE_STYLE.FEATURE;
+  const label = t === 'BUG' ? '🐞 Bug' : (ISSUE_TYPE_LABEL[t] || 'Feature');
+  return `<span class="px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${esc(label)}</span>`;
+}
 function filteredBase() {
   const q = ui.q.toLowerCase();
   return live().filter(i => {
     if (ui.prio && i.priority !== ui.prio) return false;
+    if (ui.type && i.issue_type !== ui.type) return false;
     if (ui.date || ui.month || ui.year) {
       const ds = toLocalDateStr(i.created_at);
       if (!ds) return false;
@@ -395,6 +537,7 @@ function card(i) {
       <div class="flex items-center gap-1.5 min-w-0">
         <span class="text-zinc-500 font-mono shrink-0">${esc(i.id)}</span>
         ${appBadge(i.app_tag)}
+        ${typeBadge(i.issue_type)}
         ${i.area ? `<span class="text-zinc-500 truncate">${esc(i.area)}</span>` : ''}
       </div>
       <span class="${PR_COLOR[i.priority]} shrink-0">${PR_LABEL[i.priority]}</span>
@@ -617,6 +760,8 @@ function openTicket(id, initialMd = '') {
 
   const dot = (key, has, cls = 'bg-amber-400') => `<span data-dot="${key}" class="inline-block w-1.5 h-1.5 rounded-full ${cls} ml-1.5 ${has ? '' : 'hidden'}"></span>`;
   const acCount = it.acceptance_criteria.length;
+  const savedTests = getTicketTests(it.id);
+  const testCount = savedTests ? savedTests.length : 0;
   const tabBtn = (key, label, badge = '') => `<button type="button" data-tab="${key}" class="t-tab px-3 py-2 text-sm whitespace-nowrap border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 flex items-center">${label}${badge}</button>`;
 
   $('#ticketBody').innerHTML = `<form id="tForm" class="flex flex-col h-full min-h-0">
@@ -625,6 +770,7 @@ function openTicket(id, initialMd = '') {
         <div class="flex items-center gap-2">
           <b class="text-amber-400 font-mono text-sm">${esc(it.id)}</b>
           <span id="tAppBadge">${appBadge(it.app_tag)}</span>
+          <span id="tTypeBadge">${typeBadge(it.issue_type)}</span>
           ${isNew ? '<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-400">Neues Ticket</span>' : `<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-300">${esc(ST_LABEL[it.status] || it.status)}</span>`}
         </div>
         <button type="button" data-close="dlgTicket" class="text-zinc-400 hover:text-zinc-100 px-1.5 py-0.5">✕</button>
@@ -640,6 +786,7 @@ function openTicket(id, initialMd = '') {
           ${tabBtn('spec', 'Handover-Spec', dot('spec', !!it.handover_spec.trim()))}
           ${tabBtn('note', 'Umsetzungsnotiz', dot('note', !!it.completion_note.trim(), 'bg-emerald-400'))}
           ${tabBtn('guide', 'Anwenderanleitung', dot('guide', !!it.user_guide.trim(), 'bg-sky-400'))}
+          ${tabBtn('tests', 'Testfälle', `<span id="testsTabBadge" class="ml-1.5 text-xs px-1.5 py-0.2 rounded bg-bg border border-border text-zinc-300 ${testCount ? '' : 'hidden'}">${testCount}</span>`)}
         </div>
 
         <div data-panel="desc" class="t-panel flex-1 min-h-0 flex flex-col">
@@ -692,14 +839,27 @@ function openTicket(id, initialMd = '') {
           <textarea name="user_guide" placeholder="Anwenderanleitung für die neue Funktionalität (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-sky-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.user_guide)}</textarea>
           <div id="guidePreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-sky-900/60 rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
         </div>
+        <div data-panel="tests" class="t-panel hidden flex-1 min-h-0 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
+            <span id="testsSummary" class="text-xs text-zinc-400">Aus Anwenderanleitung &amp; Akzeptanzkriterien</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" id="testsDeriveBtn" class="text-xs px-2.5 py-1 rounded border border-border text-zinc-200 hover:bg-cardHover">Aus Ticket ableiten</button>
+              <button type="button" id="testsAiBtn" class="text-xs px-2.5 py-1 rounded border border-violet-700/70 bg-violet-950/50 text-violet-200 hover:bg-violet-900/60">✨ KI-Testfälle</button>
+              <button type="button" id="testsCopyBtn" class="text-xs px-2 py-1 rounded border border-border text-zinc-300 hover:bg-cardHover">Markdown kopieren</button>
+              <button type="button" id="testsResetBtn" class="text-xs px-2 py-1 rounded border border-border text-zinc-400 hover:text-zinc-200 hover:bg-cardHover">Zurücksetzen</button>
+            </div>
+          </div>
+          <div id="testsList" tabindex="-1" class="flex-1 min-h-[14rem] md:min-h-0 overflow-y-auto space-y-2 pr-0.5 focus:outline-none"></div>
+        </div>
       </div>
 
       <aside tabindex="-1" class="md:w-72 lg:w-80 shrink-0 border-t md:border-t-0 md:border-l border-border bg-bg/40 p-4 md:overflow-y-auto space-y-3 focus:outline-none">
         <div class="grid grid-cols-2 gap-2.5">
           <div>${lbl('App')}${sel('app_tag', APP_TAGS, it.app_tag, APP_LABEL)}</div>
-          <div>${lbl('Bereich')}<input name="area" value="${esc(it.area)}" placeholder="z. B. Sync" class="${inp}"></div>
+          <div>${lbl('Typ')}${sel('issue_type', ISSUE_TYPES, it.issue_type, ISSUE_TYPE_LABEL)}</div>
           <div>${lbl('Priorität')}${sel('priority', PRIOS, it.priority, PR_LABEL)}</div>
           <div>${lbl('Status')}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
+          <div class="col-span-2">${lbl('Bereich')}<input name="area" value="${esc(it.area)}" placeholder="z. B. Sync" class="${inp}"></div>
         </div>
         <div class="grid grid-cols-2 md:grid-cols-1 gap-2.5">
           <div>${lbl('Erfassungsdatum')}<input type="date" name="created_at" value="${esc(toLocalDateStr(it.created_at))}" class="${inp}"></div>
@@ -804,6 +964,7 @@ function openTicket(id, initialMd = '') {
   renderAcList();
   syncAcView();
 
+  let ensureTestsRendered = () => {};
   const switchTab = key => {
     $('#ticketBody').querySelectorAll('.t-tab').forEach(b => {
       const on = b.dataset.tab === key;
@@ -816,6 +977,7 @@ function openTicket(id, initialMd = '') {
       p.classList.toggle('hidden', p.dataset.panel !== key);
     });
     if (key === 'ac' && !acPreviewOn && !acRawMode) acList.querySelectorAll('textarea[data-ac-idx]').forEach(autoSize);
+    if (key === 'tests') ensureTestsRendered();
   };
   $('#ticketBody').querySelectorAll('.t-tab').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
   switchTab('desc');
@@ -851,6 +1013,8 @@ function openTicket(id, initialMd = '') {
   });
   const syncAppBadge = () => { const b = $('#tAppBadge'); if (b) b.innerHTML = appBadge($('#tForm').elements.app_tag.value); };
   $('#tForm').elements.app_tag.addEventListener('change', syncAppBadge);
+  const syncTypeBadge = () => { const b = $('#tTypeBadge'); if (b) b.innerHTML = typeBadge($('#tForm').elements.issue_type.value); };
+  $('#tForm').elements.issue_type.addEventListener('change', syncTypeBadge);
 
   const applyTicketMarkdown = md => {
     const p = parseTicketMarkdown(md);
@@ -858,6 +1022,7 @@ function openTicket(id, initialMd = '') {
     const form = $('#tForm');
     if (p.title !== undefined) form.elements.title.value = p.title;
     if (p.app_tag !== undefined) { form.elements.app_tag.value = p.app_tag; syncAppBadge(); }
+    if (p.issue_type !== undefined) { form.elements.issue_type.value = p.issue_type; syncTypeBadge(); }
     if (p.area !== undefined) form.elements.area.value = p.area;
     if (p.priority !== undefined) form.elements.priority.value = p.priority;
     if (p.status !== undefined) form.elements.status.value = p.status;
@@ -912,6 +1077,7 @@ function openTicket(id, initialMd = '') {
     return {
       ...it,
       app_tag: d.app_tag || it.app_tag,
+      issue_type: d.issue_type || it.issue_type,
       area: (d.area ?? it.area).trim(),
       title: (d.title ?? it.title).trim() || '(ohne Titel)',
       description: d.description ?? it.description,
@@ -925,6 +1091,100 @@ function openTicket(id, initialMd = '') {
     };
   };
   $('#tCopyMd').onclick = () => copyText(buildTicketMarkdown(currentTicketData(), { includeNote: true }), 'Markdown kopiert');
+
+  let testCases = getTicketTests(it.id);
+  const TC_CAT_CLS = {
+    Anleitung: 'bg-sky-950/70 text-sky-300 border-sky-800/60',
+    Akzeptanz: 'bg-emerald-950/70 text-emerald-300 border-emerald-800/60',
+    Randfall: 'bg-amber-950/70 text-amber-300 border-amber-800/60',
+    Negativ: 'bg-red-950/70 text-red-300 border-red-800/60'
+  };
+  const renderTests = () => {
+    const list = $('#testsList'), sum = $('#testsSummary'), badge = $('#testsTabBadge');
+    const items = Array.isArray(testCases) ? testCases : [];
+    const doneCnt = items.filter(c => c.done).length;
+    if (badge) { badge.textContent = items.length; badge.classList.toggle('hidden', !items.length); }
+    if (sum) sum.textContent = items.length ? `${doneCnt} / ${items.length} bestanden` : 'Keine Testfälle abgeleitet';
+    if (!list) return;
+    if (!items.length) {
+      list.innerHTML = '<div class="text-sm text-zinc-500 italic px-2 py-4">Keine Testfälle vorhanden. Hinterlege eine Anwenderanleitung oder Akzeptanzkriterien und klicke auf „Aus Ticket ableiten“.</div>';
+      return;
+    }
+    list.innerHTML = items.map((c, idx) => {
+      const catCls = TC_CAT_CLS[c.category] || 'bg-bg text-zinc-300 border-border';
+      const stepsHtml = c.steps?.length
+        ? `<ol class="list-decimal pl-5 space-y-0.5 text-xs text-zinc-300">${c.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>`
+        : '';
+      return `<div class="bg-bg border ${c.done ? 'border-emerald-800/60 opacity-75' : 'border-border'} rounded p-3 space-y-1.5">
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input type="checkbox" data-tc-idx="${idx}" ${c.done ? 'checked' : ''} class="mt-0.5 accent-emerald-500 shrink-0">
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-mono text-amber-400">${esc(c.id)}</span>
+              <span class="text-[11px] px-1.5 py-0.2 rounded border ${catCls}">${esc(c.category)}</span>
+              <span class="text-sm font-medium ${c.done ? 'line-through text-zinc-400' : 'text-zinc-100'}">${esc(c.title)}</span>
+            </div>
+          </div>
+        </label>
+        ${c.precondition ? `<div class="text-xs text-zinc-400 pl-6"><span class="text-zinc-500">Vorbedingung:</span> ${esc(c.precondition)}</div>` : ''}
+        ${stepsHtml ? `<div class="pl-6">${stepsHtml}</div>` : ''}
+        ${c.expected ? `<div class="text-xs text-emerald-300/90 pl-6"><span class="text-zinc-500">Erwartet:</span> ${esc(c.expected)}</div>` : ''}
+      </div>`;
+    }).join('');
+    list.querySelectorAll('input[data-tc-idx]').forEach(cb => {
+      cb.onchange = () => {
+        const idx = +cb.dataset.tcIdx;
+        if (testCases[idx]) testCases[idx].done = cb.checked;
+        setTicketTests(it.id, testCases);
+        renderTests();
+      };
+    });
+  };
+  ensureTestsRendered = () => {
+    if (testCases === null) {
+      testCases = deriveTestCases(currentTicketData());
+      if (testCases.length) setTicketTests(it.id, testCases);
+    }
+    renderTests();
+  };
+  $('#testsDeriveBtn').onclick = () => {
+    if (Array.isArray(testCases) && testCases.some(c => c.done) && !confirm('Bestehende Testfälle inkl. Häkchen neu aus dem Ticket ableiten?')) return;
+    testCases = deriveTestCases(currentTicketData());
+    setTicketTests(it.id, testCases);
+    renderTests();
+    toast(`${testCases.length} Testfälle abgeleitet`);
+  };
+  $('#testsCopyBtn').onclick = () => {
+    const items = Array.isArray(testCases) && testCases.length ? testCases : deriveTestCases(currentTicketData());
+    copyText(buildTestCasesMarkdown(currentTicketData(), items), 'Testfälle als Markdown kopiert');
+  };
+  $('#testsResetBtn').onclick = () => {
+    if (!Array.isArray(testCases) || !testCases.length) return;
+    testCases.forEach(c => { c.done = false; });
+    setTicketTests(it.id, testCases);
+    renderTests();
+    toast('Teststatus zurückgesetzt');
+  };
+  $('#testsAiBtn').onclick = async () => {
+    if (typeof generateTestCasesWithGemini !== 'function') return toast('KI-Modul nicht geladen.');
+    const btn = $('#testsAiBtn');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ Generiere…';
+    try {
+      const aiCases = await generateTestCasesWithGemini(currentTicketData());
+      if (!aiCases.length) throw new Error('Keine Testfälle erhalten.');
+      testCases = aiCases;
+      setTicketTests(it.id, testCases);
+      renderTests();
+      toast(`${testCases.length} KI-Testfälle generiert`);
+    } catch (e) {
+      toast('KI-Testfälle: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  };
   $('#tPasteMd').onclick = async () => {
     try {
       const txt = await navigator.clipboard.readText();
@@ -949,6 +1209,7 @@ function openTicket(id, initialMd = '') {
     const deps = d.depends_on.split(',').map(s => s.trim().toUpperCase()).filter(s => s && s !== it.id);
     const patch = {
       app_tag: d.app_tag,
+      issue_type: d.issue_type,
       area: d.area.trim(),
       title: d.title.trim(),
       description: d.description,
@@ -1052,8 +1313,9 @@ function openNewFromMarkdown() {
     parsed = { app_tag: ui.app !== 'Alle' ? ui.app : 'Forge', ...p };
     const st = ST_LABEL[parsed.status || 'OPEN'] || 'Offen';
     const pr = PR_LABEL[parsed.priority || 'MEDIUM'] || 'Mittel';
+    const tp = ISSUE_TYPE_LABEL[parsed.issue_type || 'FEATURE'] || 'Feature';
     const scope = (APP_LABEL[parsed.app_tag] || parsed.app_tag.toLowerCase()) + (parsed.area ? ' / ' + parsed.area : '');
-    prev.textContent = `${nextId()} · ${scope} · ${st} · ${pr} · „${parsed.title || '(ohne Titel)'}“`;
+    prev.textContent = `${nextId()} · ${scope} · ${tp} · ${st} · ${pr} · „${parsed.title || '(ohne Titel)'}“`;
     btnCreate.disabled = false;
     btnEdit.disabled = false;
   };
@@ -1128,6 +1390,7 @@ function openSettings() {
   <details class="text-xs text-zinc-500"><summary>SQL-Schema</summary>Siehe <code>schema.sql</code> im Repo.</details></form>`;
   $('#dlgSettings').showModal();
   const read = () => { const d = Object.fromEntries(new FormData($('#sForm'))); Object.assign(state.settings, { sbUrl: d.sbUrl.trim(), sbKey: d.sbKey.trim(), syncKey: d.syncKey.trim(), googleClientId: d.googleClientId.trim(), driveAuto: !!d.driveAuto, geminiModel: d.geminiModel }); if (d.gkey.trim()) localStorage.setItem('forge_gemini_key', d.gkey.trim()); else localStorage.removeItem('forge_gemini_key'); localStorage.setItem(LS_KEY, JSON.stringify(state)); };
+  $('#sForm input[name="driveAuto"]').onchange = e => { state.settings.driveAuto = e.target.checked; localStorage.setItem(LS_KEY, JSON.stringify(state)); };
   $('#sForm').onsubmit = e => { e.preventDefault(); read(); $('#dlgSettings').close(); toast('Gespeichert'); };
   $('#sbPullBtn').onclick = async () => { read(); await sbPull(); };
   $('#sbPushBtn').onclick = async () => { read(); await sbPush(); };
@@ -1195,6 +1458,7 @@ document.addEventListener('click', e => {
 });
 $('#q').oninput = e => { ui.q = e.target.value; render(); };
 $('#prio').onchange = e => { ui.prio = e.target.value; render(); };
+$('#fType').onchange = e => { ui.type = e.target.value; render(); };
 $('#fDate').onchange = e => { ui.date = e.target.value; if (ui.date) { ui.month = ''; ui.year = ''; } render(); };
 $('#fMonth').onchange = e => { ui.month = e.target.value; if (ui.month) ui.date = ''; render(); };
 $('#fYear').onchange = e => { ui.year = e.target.value; if (ui.year) ui.date = ''; render(); };
@@ -1231,6 +1495,11 @@ matchMedia('(max-width:767px)').addEventListener('change', render);
 })();
 
 /* ---------- Init ---------- */
+window.addEventListener('storage', e => {
+  if (e.key !== LS_KEY) return;
+  state = loadState();
+  render();
+});
 render();
 
 if (state.settings.sbUrl && state.settings.sbKey) {

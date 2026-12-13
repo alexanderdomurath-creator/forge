@@ -17,6 +17,7 @@
     <h1 class="text-lg font-bold text-amber-400">Forge</h1>
     <input id="q" type="search" placeholder="Suche…" class="flex-1 min-w-0 bg-card border border-border rounded px-2 py-1 text-sm">
     <select id="prio" class="bg-card border border-border rounded px-1 py-1 text-sm"><option value="">Prio</option><option value="HIGH">Hoch</option><option value="MEDIUM">Mittel</option><option value="LOW">Niedrig</option></select>
+    <select id="fType" title="Nach Issue-Typ filtern" class="bg-card border border-border rounded px-1 py-1 text-sm"><option value="">Typ</option><option value="FEATURE">Feature</option><option value="BUG">Bug</option></select>
     <button id="viewToggle" class="bg-card border border-border rounded px-2 py-1 text-sm">Liste</button>
     <span id="syncBadges" class="flex items-center gap-1 text-xs"></span>
     <button id="btnNewMd" class="bg-card border border-border rounded px-2 py-1 text-sm" title="Ticket aus Markdown anlegen">MD＋</button>
@@ -62,9 +63,9 @@
 </aside>
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-4 z-50 bg-zinc-800 text-sm px-3 py-2 rounded hidden"></div>
 
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 <script src="drive-sync.js?v=2"></script>
-<script src="gemini-coach.js?v=3"></script>
+<script src="gemini-coach.js?v=4"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
 </body>

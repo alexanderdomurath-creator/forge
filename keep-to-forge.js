@@ -33,7 +33,7 @@ for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) {
   const priority = pm ? ({ high: 'HIGH', hoch: 'HIGH', medium: 'MEDIUM', mittel: 'MEDIUM', low: 'LOW', niedrig: 'LOW' })[pm[1].toLowerCase()] : (n.isPinned ? 'HIGH' : 'MEDIUM');
 
   items.push({
-    id, app_tag, area: '', title: m[3].trim() || '(ohne Titel)', description: renum ? [text, `(Keep-ID: [${app_tag}] ${orig || '-'})`].filter(Boolean).join('\n\n') : text, _renum: renum,
+    id, app_tag, issue_type: (labels.includes('bug') || brackets.some(b => b.toLowerCase() === 'bug')) ? 'BUG' : 'FEATURE', area: '', title: m[3].trim() || '(ohne Titel)', description: renum ? [text, `(Keep-ID: [${app_tag}] ${orig || '-'})`].filter(Boolean).join('\n\n') : text, _renum: renum,
     status: done ? 'DONE' : 'OPEN', priority, acceptance_criteria: [], handover_spec: '', user_guide: '',
     created_at: iso(n.createdTimestampUsec), updated_at: iso(n.userEditedTimestampUsec)
   });
