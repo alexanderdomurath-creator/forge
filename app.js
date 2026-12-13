@@ -99,7 +99,7 @@ function getOpenTasks({ app_tag, priority, status } = {}) {
     .map(({ id, app_tag, area, title, status, priority }) => ({ id, app_tag, area, title, status, priority }));
 }
 function addBacklogItem(a) {
-  const it = normalizeItem({ ...a, id: nextId(), status: 'OPEN' });
+  const it = normalizeItem({ ...a, id: nextId(), status: STATUSES.includes(a.status) ? a.status : 'OPEN' });
   state.items.push(it); saveState(); return it;
 }
 function updateStatus({ id, status, priority, completion_note }) {
@@ -188,7 +188,7 @@ function parseTicketMarkdown(md) {
       const h1 = raw.match(/^#\s+(.+)$/);
       if (h1 && !curSec && res.title === undefined) {
         let t = h1[1].trim().replace(/^Aufgabe\s+/i, '');
-        const idMatch = t.match(/^(BL-\d+|NEU)\s*:\s*(.+)$/i);
+        const idMatch = t.match(/^(BL-(?:\d+|XX)|NEU|<ID>)\s*:\s*(.+)$/i);
         res.title = idMatch ? idMatch[2].trim() : t;
         continue;
       }
@@ -461,7 +461,7 @@ function attachSmartPaste(textarea) {
   });
 }
 
-function openTicket(id) {
+function openTicket(id, initialMd = '') {
   const isNew = !id;
   const found = isNew ? null : state.items.find(i => i.id === id);
   if (!isNew && !found) return;
@@ -817,6 +817,7 @@ function openTicket(id) {
     }
     $('#dlgTicket').close();
   };
+  if (isNew && initialMd) applyTicketMarkdown(initialMd);
 }
 
 /* ---------- Import / Export ---------- */
@@ -839,6 +840,68 @@ function openIO() {
   $('#ioDl').onclick = () => download(`forge-backlog-${nowIso().slice(0, 10)}.json`, exportJson());
   $('#ioFile').onchange = async e => { const f = e.target.files[0]; if (f) { $('#ioText').value = await f.text(); preview(); } };
   $('#ioApply').onclick = () => { mergeItems(parsed); saveState(); $('#dlgIO').close(); toast('Importiert'); };
+}
+
+function openNewFromMarkdown() {
+  const newId = nextId();
+  $('#mdPasteBody').innerHTML = `<div class="flex justify-between items-center">
+      <div class="flex items-center gap-2"><b>Ticket aus Markdown anlegen</b><span class="text-amber-400 font-mono text-xs px-2 py-0.5 rounded bg-bg border border-border">${esc(newId)}</span></div>
+      <button type="button" data-close="dlgMdPaste">✕</button>
+    </div>
+    <div class="flex items-center justify-between gap-2 text-xs text-zinc-400">
+      <span>Komplettes Ticket-Markdown einfügen oder <code>.md</code>-Datei wählen:</span>
+      <label class="border border-border rounded px-2.5 py-1 text-zinc-200 cursor-pointer hover:bg-cardHover shrink-0">.md-Datei wählen<input id="mdPasteFile" type="file" accept=".md,text/markdown,text/plain" class="hidden"></label>
+    </div>
+    <textarea id="mdPasteText" rows="12" placeholder="# Titel&#10;&#10;**Scope:** Forge / Bereich&#10;**Priorität:** Mittel | **Status:** Umgesetzt&#10;&#10;## Beschreibung&#10;…&#10;&#10;## Akzeptanzkriterien&#10;- …&#10;&#10;## Umsetzungsnotiz&#10;…" class="w-full bg-bg border border-border rounded p-2.5 text-xs font-mono"></textarea>
+    <div id="mdNewPrev" class="text-xs text-zinc-400 min-h-[1rem]"></div>
+    <div class="flex justify-end gap-2">
+      <button type="button" data-close="dlgMdPaste" class="border border-border rounded px-3 py-1.5 text-sm">Abbrechen</button>
+      <button type="button" id="mdNewEdit" disabled class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover disabled:opacity-40">Im Editor prüfen</button>
+      <button type="button" id="mdNewCreate" disabled class="bg-amber-500 text-black font-medium rounded px-3.5 py-1.5 text-sm disabled:opacity-40">Ticket anlegen</button>
+    </div>`;
+  $('#dlgMdPaste').showModal();
+  const ta = $('#mdPasteText');
+  const prev = $('#mdNewPrev');
+  const btnCreate = $('#mdNewCreate');
+  const btnEdit = $('#mdNewEdit');
+  let parsed = null;
+  const updatePreview = () => {
+    const raw = ta.value.trim();
+    if (!raw) { parsed = null; prev.textContent = ''; btnCreate.disabled = true; btnEdit.disabled = true; return; }
+    const p = parseTicketMarkdown(raw);
+    if (!Object.keys(p).length) {
+      parsed = null;
+      prev.textContent = 'Kein gültiges Ticket-Markdown erkannt';
+      btnCreate.disabled = true;
+      btnEdit.disabled = true;
+      return;
+    }
+    parsed = { app_tag: ui.app !== 'Alle' ? ui.app : 'Forge', ...p };
+    const st = ST_LABEL[parsed.status || 'OPEN'] || 'Offen';
+    const pr = PR_LABEL[parsed.priority || 'MEDIUM'] || 'Mittel';
+    const scope = parsed.app_tag + (parsed.area ? ' / ' + parsed.area : '');
+    prev.textContent = `${nextId()} · ${scope} · ${st} · ${pr} · „${parsed.title || '(ohne Titel)'}“`;
+    btnCreate.disabled = false;
+    btnEdit.disabled = false;
+  };
+  ta.oninput = updatePreview;
+  ta.focus();
+  $('#mdPasteFile').onchange = async e => {
+    const f = e.target.files[0];
+    if (f) { ta.value = await f.text(); updatePreview(); }
+  };
+  btnCreate.onclick = () => {
+    if (!parsed) return;
+    const created = addBacklogItem(parsed);
+    $('#dlgMdPaste').close();
+    toast(`Ticket ${created.id} angelegt`);
+  };
+  btnEdit.onclick = () => {
+    if (!parsed) return;
+    const md = ta.value;
+    $('#dlgMdPaste').close();
+    openTicket(null, md);
+  };
 }
 
 /* ---------- Supabase ---------- */
@@ -924,6 +987,7 @@ $('#q').oninput = e => { ui.q = e.target.value; render(); };
 $('#prio').onchange = e => { ui.prio = e.target.value; render(); };
 $('#viewToggle').onclick = () => { ui.view = ui.view === 'board' ? 'list' : 'board'; render(); };
 $('#btnSettings').onclick = openSettings;
+$('#btnNewMd').onclick = openNewFromMarkdown;
 $('#btnIO').onclick = openIO;
 $('#fabNew').onclick = () => openTicket();
 document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('[data-id]'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
