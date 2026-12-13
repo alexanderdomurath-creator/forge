@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261213-001';
+const APP_VERSION = 'v20261213-002';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',

@@ -13,7 +13,7 @@
 </head>
 <body class="min-h-screen font-sans">
 <header class="sticky top-0 z-20 bg-bg/95 backdrop-blur border-b border-border px-3 py-2 space-y-2">
-  <div class="flex items-center gap-2">
+  <div class="flex flex-wrap items-center gap-2">
     <div class="flex items-center gap-1.5 shrink-0">
       <h1 class="text-lg font-bold text-amber-400">Forge</h1>
       <button type="button" id="headerVersionBtn" title="Versionsstatus prüfen" aria-label="Versionsstatus"
@@ -22,37 +22,42 @@
         <span id="headerVersionLabel"></span>
       </button>
     </div>
-    <input id="q" type="search" placeholder="Suche…" class="flex-1 min-w-0 bg-card border border-border rounded px-2 py-1 text-sm">
-    <select id="prio" class="bg-card border border-border rounded px-1 py-1 text-sm"><option value="">Prio</option><option value="HIGH">Hoch</option><option value="MEDIUM">Mittel</option><option value="LOW">Niedrig</option></select>
-    <select id="fType" title="Nach Issue-Typ filtern" class="bg-card border border-border rounded px-1 py-1 text-sm"><option value="">Typ</option><option value="FEATURE">Feature</option><option value="BUG">Bug</option></select>
-    <button id="viewToggle" class="bg-card border border-border rounded px-2 py-1 text-sm">Liste</button>
-    <span id="syncBadges" class="flex items-center gap-1 text-xs"></span>
-    <button id="btnNewMd" class="bg-card border border-border rounded px-2 py-1 text-sm" title="Ticket aus Markdown anlegen">MD＋</button>
-    <button id="btnIO" class="bg-card border border-border rounded px-2 py-1 text-sm">⇅</button>
-    <button id="btnSettings" class="bg-card border border-border rounded px-2 py-1 text-sm">⚙</button>
+    <input id="q" type="search" placeholder="Suche…" class="w-full order-last sm:order-none sm:w-60 md:w-72 bg-card border border-border rounded px-2.5 py-1 text-sm focus:outline-none focus:border-amber-500/70">
+    <div class="ml-auto flex items-center gap-1.5 shrink-0">
+      <span id="syncBadges" class="flex items-center gap-1 text-xs pr-1"></span>
+      <button id="viewToggle" class="bg-card border border-border rounded px-2.5 py-1 text-sm hover:bg-cardHover">Liste</button>
+      <button id="btnNewMd" class="bg-card border border-border rounded px-2 py-1 text-sm hover:bg-cardHover" title="Ticket aus Markdown anlegen">MD＋</button>
+      <button id="btnIO" class="bg-card border border-border rounded px-2 py-1 text-sm hover:bg-cardHover" title="Import / Export">⇅</button>
+      <button id="btnSettings" class="bg-card border border-border rounded px-2 py-1 text-sm hover:bg-cardHover" title="Einstellungen">⚙</button>
+    </div>
   </div>
-  <div class="flex flex-wrap items-center gap-1.5 text-xs">
-    <span class="text-zinc-500 shrink-0">Erfassungsdatum:</span>
-    <input id="fDate" type="date" title="Nach exaktem Erfassungsdatum filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs">
-    <select id="fMonth" title="Nach Monat filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs">
-      <option value="">Monat</option>
-      <option value="01">Januar</option>
-      <option value="02">Februar</option>
-      <option value="03">März</option>
-      <option value="04">April</option>
-      <option value="05">Mai</option>
-      <option value="06">Juni</option>
-      <option value="07">Juli</option>
-      <option value="08">August</option>
-      <option value="09">September</option>
-      <option value="10">Oktober</option>
-      <option value="11">November</option>
-      <option value="12">Dezember</option>
-    </select>
-    <select id="fYear" title="Nach Jahr filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs"><option value="">Jahr</option></select>
-    <button id="fDateClear" type="button" title="Datumsfilter zurücksetzen" class="hidden px-1.5 py-1 rounded border border-border text-zinc-400 hover:text-zinc-100 hover:bg-cardHover">✕</button>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex gap-1.5 items-center overflow-x-auto" id="pills"></div>
+    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+      <select id="prio" title="Nach Priorität filtern" class="bg-card border border-border rounded px-2 py-1 text-xs"><option value="">Prio</option><option value="HIGH">Hoch</option><option value="MEDIUM">Mittel</option><option value="LOW">Niedrig</option></select>
+      <select id="fType" title="Nach Issue-Typ filtern" class="bg-card border border-border rounded px-2 py-1 text-xs"><option value="">Typ</option><option value="FEATURE">Feature</option><option value="BUG">Bug</option></select>
+      <span class="hidden sm:inline-block w-px h-4 bg-border mx-0.5"></span>
+      <span class="text-zinc-500 shrink-0 hidden sm:inline">Datum:</span>
+      <input id="fDate" type="date" title="Nach exaktem Erfassungsdatum filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs">
+      <select id="fMonth" title="Nach Monat filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs">
+        <option value="">Monat</option>
+        <option value="01">Januar</option>
+        <option value="02">Februar</option>
+        <option value="03">März</option>
+        <option value="04">April</option>
+        <option value="05">Mai</option>
+        <option value="06">Juni</option>
+        <option value="07">Juli</option>
+        <option value="08">August</option>
+        <option value="09">September</option>
+        <option value="10">Oktober</option>
+        <option value="11">November</option>
+        <option value="12">Dezember</option>
+      </select>
+      <select id="fYear" title="Nach Jahr filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs"><option value="">Jahr</option></select>
+      <button id="fDateClear" type="button" title="Datumsfilter zurücksetzen" class="hidden px-1.5 py-1 rounded border border-border text-zinc-400 hover:text-zinc-100 hover:bg-cardHover">✕</button>
+    </div>
   </div>
-  <div class="flex gap-2 items-center overflow-x-auto" id="pills"></div>
 </header>
 <nav id="tabs" class="md:hidden flex border-b border-border text-sm"></nav>
 <main id="main" class="p-3 min-h-[70vh]" style="touch-action:pan-y"></main>
