@@ -23,6 +23,27 @@
     <button id="btnIO" class="bg-card border border-border rounded px-2 py-1 text-sm">⇅</button>
     <button id="btnSettings" class="bg-card border border-border rounded px-2 py-1 text-sm">⚙</button>
   </div>
+  <div class="flex flex-wrap items-center gap-1.5 text-xs">
+    <span class="text-zinc-500 shrink-0">Erfassungsdatum:</span>
+    <input id="fDate" type="date" title="Nach exaktem Erfassungsdatum filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs">
+    <select id="fMonth" title="Nach Monat filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs">
+      <option value="">Monat</option>
+      <option value="01">Januar</option>
+      <option value="02">Februar</option>
+      <option value="03">März</option>
+      <option value="04">April</option>
+      <option value="05">Mai</option>
+      <option value="06">Juni</option>
+      <option value="07">Juli</option>
+      <option value="08">August</option>
+      <option value="09">September</option>
+      <option value="10">Oktober</option>
+      <option value="11">November</option>
+      <option value="12">Dezember</option>
+    </select>
+    <select id="fYear" title="Nach Jahr filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs"><option value="">Jahr</option></select>
+    <button id="fDateClear" type="button" title="Datumsfilter zurücksetzen" class="hidden px-1.5 py-1 rounded border border-border text-zinc-400 hover:text-zinc-100 hover:bg-cardHover">✕</button>
+  </div>
   <div class="flex gap-2 items-center overflow-x-auto" id="pills"></div>
 </header>
 <nav id="tabs" class="md:hidden flex border-b border-border text-sm"></nav>
@@ -41,7 +62,7 @@
 </aside>
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-4 z-50 bg-zinc-800 text-sm px-3 py-2 rounded hidden"></div>
 
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 <script src="drive-sync.js?v=1"></script>
 <script src="gemini-coach.js?v=2"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>

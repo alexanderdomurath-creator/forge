@@ -24,11 +24,38 @@ const PR_LABEL = { HIGH: 'Hoch', MEDIUM: 'Mittel', LOW: 'Niedrig' };
 const PR_COLOR = { HIGH: 'text-red-400', MEDIUM: 'text-amber-400', LOW: 'text-zinc-400' };
 
 let state = loadState();
-const ui = { app: 'Alle', q: '', prio: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off' };
+const ui = { app: 'Alle', q: '', prio: '', date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off' };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nowIso = () => new Date().toISOString();
+function toLocalDateStr(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function formatDateDe(iso) {
+  const s = toLocalDateStr(iso);
+  if (!s) return '';
+  const [y, m, d] = s.split('-');
+  return `${d}.${m}.${y}`;
+}
+function resolveCreatedAtInput(dateStr, existingIso) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return existingIso || nowIso();
+  if (existingIso && toLocalDateStr(existingIso) === dateStr) return existingIso;
+  if (!existingIso && dateStr === toLocalDateStr(nowIso())) return nowIso();
+  const [y, m, day] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, day, 12, 0, 0).toISOString();
+}
+function parseDateInput(val) {
+  const s = String(val || '').trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return '';
+}
 
 /* ---------- State ---------- */
 /* Akzeptiert auch Fremdformate: ticket_id, apps[], status/priority in Klein-/Mischschreibung */
@@ -198,7 +225,7 @@ function buildTicketMarkdown(it, { includeNote = false } = {}) {
     `# ${includeNote ? '' : 'Aufgabe '}${it.id}: ${it.title}`,
     '',
     `**Scope:** ${APP_LABEL[it.app_tag] || it.app_tag.toLowerCase()}${it.area ? ' / ' + it.area : ''}`,
-    `**Priorität:** ${PR_LABEL[it.priority]} | **Status:** ${ST_LABEL[it.status]}`,
+    `**Priorität:** ${PR_LABEL[it.priority]} | **Status:** ${ST_LABEL[it.status]}${it.created_at ? ' | **Erfassungsdatum:** ' + formatDateDe(it.created_at) : ''}`,
     '',
     '## Beschreibung',
     it.description || '-',
@@ -300,6 +327,9 @@ function parseTicketMarkdown(md) {
         res.parent_id = v.toUpperCase();
       } else if (k === 'abhängig von' || k === 'voraussetzungen' || k === 'depends_on' || k === 'depends on') {
         res.depends_on = v.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      } else if (k === 'erfassungsdatum' || k === 'datum' || k === 'erstellt am' || k === 'created_at') {
+        const ds = parseDateInput(v);
+        if (ds) res.created_at = resolveCreatedAtInput(ds, null);
       }
     }
   }
@@ -332,8 +362,18 @@ function appBadge(tag) {
 }
 function filteredBase() {
   const q = ui.q.toLowerCase();
-  return live().filter(i => (!ui.prio || i.priority === ui.prio) &&
-    (!q || (i.id + ' ' + i.title + ' ' + i.description + ' ' + i.area).toLowerCase().includes(q)));
+  return live().filter(i => {
+    if (ui.prio && i.priority !== ui.prio) return false;
+    if (ui.date || ui.month || ui.year) {
+      const ds = toLocalDateStr(i.created_at);
+      if (!ds) return false;
+      if (ui.date && ds !== ui.date) return false;
+      if (ui.year && ds.slice(0, 4) !== ui.year) return false;
+      if (ui.month && ds.slice(5, 7) !== ui.month) return false;
+    }
+    if (q && !(i.id + ' ' + i.title + ' ' + i.description + ' ' + i.area).toLowerCase().includes(q)) return false;
+    return true;
+  });
 }
 function filtered() {
   return filteredBase().filter(i => ui.app === 'Alle' || i.app_tag === ui.app)
@@ -361,12 +401,27 @@ function card(i) {
     </div>
     <div class="font-medium my-1">${esc(i.title)}</div>
     ${badges ? `<div class="flex flex-wrap gap-1 text-[11px] mb-1.5">${badges}</div>` : ''}
-    <div class="flex justify-end gap-1">
-      <button data-mv="-1" ${idx === 0 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">←</button>
-      <button data-mv="1" ${idx === STATUSES.length - 1 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">→</button>
+    <div class="flex justify-between items-center gap-1 mt-1">
+      <span class="text-[11px] text-zinc-500">${esc(formatDateDe(i.created_at))}</span>
+      <div class="flex gap-1">
+        <button data-mv="-1" ${idx === 0 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">←</button>
+        <button data-mv="1" ${idx === STATUSES.length - 1 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">→</button>
+      </div>
     </div></div>`;
 }
 function render() {
+  const years = new Set(live().map(i => toLocalDateStr(i.created_at).slice(0, 4)).filter(Boolean));
+  if (ui.year) years.add(ui.year);
+  const yearOpts = [...years].sort((a, b) => b.localeCompare(a));
+  const fYearEl = $('#fYear');
+  if (fYearEl) {
+    fYearEl.innerHTML = '<option value="">Jahr</option>' + yearOpts.map(y => `<option value="${y}">${y}</option>`).join('');
+    fYearEl.value = ui.year;
+  }
+  if ($('#fDate')) $('#fDate').value = ui.date;
+  if ($('#fMonth')) $('#fMonth').value = ui.month;
+  if ($('#fDateClear')) $('#fDateClear').classList.toggle('hidden', !(ui.date || ui.month || ui.year));
+
   const baseItems = filteredBase();
   const counts = { Alle: baseItems.length };
   APP_TAGS.forEach(t => { counts[t] = 0; });
@@ -647,6 +702,7 @@ function openTicket(id, initialMd = '') {
           <div>${lbl('Status')}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
         </div>
         <div class="grid grid-cols-2 md:grid-cols-1 gap-2.5">
+          <div>${lbl('Erfassungsdatum')}<input type="date" name="created_at" value="${esc(toLocalDateStr(it.created_at))}" class="${inp}"></div>
           <div>${lbl('Hauptticket-ID')}<input name="parent_id" value="${esc(it.parent_id || '')}" placeholder="z. B. BL-06" class="${inp}"></div>
           <div>${lbl('Abhängig von')}<input name="depends_on" value="${esc((it.depends_on || []).join(', '))}" placeholder="z. B. BL-01, BL-03" class="${inp}"></div>
         </div>
@@ -807,6 +863,7 @@ function openTicket(id, initialMd = '') {
     if (p.status !== undefined) form.elements.status.value = p.status;
     if (p.parent_id !== undefined) form.elements.parent_id.value = p.parent_id;
     if (p.depends_on !== undefined) form.elements.depends_on.value = p.depends_on.join(', ');
+    if (p.created_at !== undefined) form.elements.created_at.value = toLocalDateStr(p.created_at);
     if (p.description !== undefined) { form.elements.description.value = p.description; descSync(); }
     if (p.handover_spec !== undefined) { form.elements.handover_spec.value = p.handover_spec; specSync(); }
     if (p.completion_note !== undefined) { form.elements.completion_note.value = p.completion_note; noteSync(); }
@@ -863,6 +920,7 @@ function openTicket(id, initialMd = '') {
       handover_spec: d.handover_spec ?? it.handover_spec,
       completion_note: d.completion_note ?? it.completion_note,
       user_guide: d.user_guide ?? it.user_guide,
+      created_at: resolveCreatedAtInput(d.created_at, isNew ? null : it.created_at),
       acceptance_criteria: (d.ac ?? '').split('\n').map(s => s.trim()).filter(Boolean)
     };
   };
@@ -901,6 +959,7 @@ function openTicket(id, initialMd = '') {
       handover_spec: d.handover_spec,
       completion_note: d.completion_note,
       user_guide: d.user_guide,
+      created_at: resolveCreatedAtInput(d.created_at, isNew ? null : it.created_at),
       acceptance_criteria: d.ac.split('\n').map(s => s.trim()).filter(Boolean)
     };
     if (isNew) {
@@ -1136,6 +1195,10 @@ document.addEventListener('click', e => {
 });
 $('#q').oninput = e => { ui.q = e.target.value; render(); };
 $('#prio').onchange = e => { ui.prio = e.target.value; render(); };
+$('#fDate').onchange = e => { ui.date = e.target.value; if (ui.date) { ui.month = ''; ui.year = ''; } render(); };
+$('#fMonth').onchange = e => { ui.month = e.target.value; if (ui.month) ui.date = ''; render(); };
+$('#fYear').onchange = e => { ui.year = e.target.value; if (ui.year) ui.date = ''; render(); };
+$('#fDateClear').onclick = () => { ui.date = ''; ui.month = ''; ui.year = ''; render(); };
 $('#viewToggle').onclick = () => { ui.view = ui.view === 'board' ? 'list' : 'board'; render(); };
 $('#btnSettings').onclick = openSettings;
 $('#btnNewMd').onclick = openNewFromMarkdown;
