@@ -492,12 +492,20 @@ function openTicket(id) {
         </div>
 
         <div data-panel="desc" class="t-panel flex-1 min-h-0 flex flex-col">
-          <textarea name="description" placeholder="Beschreibung des Tickets…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 text-sm leading-relaxed resize-none">${esc(it.description)}</textarea>
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <span class="text-xs text-zinc-400">Markdown-Beschreibung</span>
+            <button type="button" id="descModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
+          </div>
+          <textarea name="description" placeholder="Beschreibung des Tickets (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.description)}</textarea>
+          <div id="descPreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1"></div>
         </div>
         <div data-panel="ac" class="t-panel hidden flex-1 min-h-0 flex flex-col">
           <div class="flex items-center justify-between mb-2 shrink-0">
             <span class="text-xs text-zinc-400">Kriterienliste</span>
-            <button type="button" id="acModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Rohtext</button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="acModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Rohtext</button>
+              <button type="button" id="acPreviewBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
+            </div>
           </div>
           <div id="acListWrap" class="flex-1 min-h-0 flex flex-col">
             <ul id="acList" class="flex-1 min-h-[12rem] md:min-h-0 overflow-y-auto space-y-1.5 pr-0.5"></ul>
@@ -506,7 +514,8 @@ function openTicket(id) {
               <button type="button" id="acAddBtn" class="px-3 py-1.5 rounded border border-border text-sm text-amber-300 hover:bg-cardHover shrink-0">＋</button>
             </div>
           </div>
-          <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="hidden w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
+          <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="hidden w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
+          <div id="acPreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1"></div>
         </div>
         <div data-panel="spec" class="t-panel hidden flex-1 min-h-0 flex flex-col">
           <div class="flex items-center justify-between mb-1.5 shrink-0">
@@ -558,7 +567,10 @@ function openTicket(id) {
   const acListWrap = $('#acListWrap');
   const acNewInput = $('#acNewInput');
   const acModeBtn = $('#acModeBtn');
+  const acPreview = $('#acPreview');
+  const acPreviewBtn = $('#acPreviewBtn');
   let acRawMode = false;
+  let acPreviewOn = !!it.acceptance_criteria.length;
   let acItems = [...it.acceptance_criteria];
 
   const syncAcArea = () => {
@@ -578,11 +590,30 @@ function openTicket(id) {
       : '<li class="text-sm text-zinc-500 italic px-2 py-4">Noch keine Akzeptanzkriterien hinterlegt.</li>';
     acList.querySelectorAll('textarea[data-ac-idx]').forEach(t => {
       autoSize(t);
+      attachSmartPaste(t);
       t.oninput = () => { acItems[+t.dataset.acIdx] = t.value.replace(/\r?\n/g, ' '); autoSize(t); syncAcArea(); };
     });
     acList.querySelectorAll('[data-ac-del]').forEach(b => {
       b.onclick = () => { acItems.splice(+b.dataset.acDel, 1); syncAcArea(); renderAcList(); };
     });
+  };
+  const syncAcView = () => {
+    if (acPreviewOn) {
+      if (acRawMode) {
+        acItems = acArea.value.split('\n').map(s => s.trim()).filter(Boolean);
+        syncAcArea();
+      }
+      const md = acItems.map((s, i) => /^\s*([-*+]|\d+\.)\s+/.test(s) ? s : `${i + 1}. ${s}`).join('\n');
+      acPreview.innerHTML = renderSimpleMd(md);
+    } else if (!acRawMode) {
+      acList.querySelectorAll('textarea[data-ac-idx]').forEach(autoSize);
+    }
+    acPreview.classList.toggle('hidden', !acPreviewOn);
+    acListWrap.classList.toggle('hidden', acPreviewOn || acRawMode);
+    acArea.classList.toggle('hidden', acPreviewOn || !acRawMode);
+    acModeBtn.classList.toggle('hidden', acPreviewOn);
+    acModeBtn.textContent = acRawMode ? 'Liste' : 'Rohtext';
+    acPreviewBtn.textContent = acPreviewOn ? 'Bearbeiten' : 'Vorschau';
   };
   const addAcItem = () => {
     const v = acNewInput.value.trim();
@@ -593,6 +624,8 @@ function openTicket(id) {
     renderAcList();
     acList.scrollTop = acList.scrollHeight;
   };
+  attachSmartPaste(acArea);
+  attachSmartPaste(acNewInput);
   $('#acAddBtn').onclick = addAcItem;
   acNewInput.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addAcItem(); } };
   acModeBtn.onclick = () => {
@@ -601,11 +634,15 @@ function openTicket(id) {
       acItems = acArea.value.split('\n').map(s => s.trim()).filter(Boolean);
       renderAcList();
     }
-    acListWrap.classList.toggle('hidden', acRawMode);
-    acArea.classList.toggle('hidden', !acRawMode);
-    acModeBtn.textContent = acRawMode ? 'Liste' : 'Rohtext';
+    syncAcView();
+  };
+  acPreviewBtn.onclick = () => {
+    acPreviewOn = !acPreviewOn;
+    if (!acPreviewOn && !acRawMode) renderAcList();
+    syncAcView();
   };
   renderAcList();
+  syncAcView();
 
   const switchTab = key => {
     $('#ticketBody').querySelectorAll('.t-tab').forEach(b => {
@@ -618,7 +655,7 @@ function openTicket(id) {
     $('#ticketBody').querySelectorAll('.t-panel').forEach(p => {
       p.classList.toggle('hidden', p.dataset.panel !== key);
     });
-    if (key === 'ac' && !acRawMode) acList.querySelectorAll('textarea[data-ac-idx]').forEach(autoSize);
+    if (key === 'ac' && !acPreviewOn && !acRawMode) acList.querySelectorAll('textarea[data-ac-idx]').forEach(autoSize);
   };
   $('#ticketBody').querySelectorAll('.t-tab').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
   switchTab('desc');
@@ -636,7 +673,8 @@ function openTicket(id) {
     sync();
     return sync;
   };
-  const specSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="handover_spec"]'), $('#specPreview'), $('#specModeBtn'), false);
+  const descSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="description"]'), $('#descPreview'), $('#descModeBtn'), !!it.description.trim());
+  const specSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="handover_spec"]'), $('#specPreview'), $('#specModeBtn'), !!it.handover_spec.trim());
   const noteSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="completion_note"]'), $('#notePreview'), $('#noteModeBtn'), !!it.completion_note.trim());
 
   const syncTabDots = () => {
@@ -661,13 +699,14 @@ function openTicket(id) {
     if (p.status !== undefined) form.elements.status.value = p.status;
     if (p.parent_id !== undefined) form.elements.parent_id.value = p.parent_id;
     if (p.depends_on !== undefined) form.elements.depends_on.value = p.depends_on.join(', ');
-    if (p.description !== undefined) form.elements.description.value = p.description;
+    if (p.description !== undefined) { form.elements.description.value = p.description; descSync(); }
     if (p.handover_spec !== undefined) { form.elements.handover_spec.value = p.handover_spec; specSync(); }
     if (p.completion_note !== undefined) { form.elements.completion_note.value = p.completion_note; noteSync(); }
     if (p.acceptance_criteria !== undefined) {
       acItems = [...p.acceptance_criteria];
       syncAcArea();
       renderAcList();
+      syncAcView();
     }
     syncTabDots();
     return true;
@@ -847,6 +886,15 @@ function openSettings() {
 }
 
 /* ---------- Events ---------- */
+(() => {
+  const dlg = $('#dlgTicket');
+  let downOnBackdrop = false;
+  dlg.addEventListener('mousedown', e => { downOnBackdrop = e.target === dlg; });
+  dlg.addEventListener('click', e => {
+    if (e.target === dlg && downOnBackdrop) dlg.close();
+    downOnBackdrop = false;
+  });
+})();
 document.addEventListener('click', e => {
   const t = e.target;
   if (!(t instanceof Element)) return;
