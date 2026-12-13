@@ -512,7 +512,7 @@ function openTicket(id, initialMd = '') {
             <button type="button" id="descModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
           </div>
           <textarea name="description" placeholder="Beschreibung des Tickets (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.description)}</textarea>
-          <div id="descPreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1"></div>
+          <div id="descPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
         </div>
         <div data-panel="ac" class="t-panel hidden flex-1 min-h-0 flex flex-col">
           <div class="flex items-center justify-between mb-2 shrink-0">
@@ -523,14 +523,14 @@ function openTicket(id, initialMd = '') {
             </div>
           </div>
           <div id="acListWrap" class="flex-1 min-h-0 flex flex-col">
-            <ul id="acList" class="flex-1 min-h-[12rem] md:min-h-0 overflow-y-auto space-y-1.5 pr-0.5"></ul>
+            <ul id="acList" tabindex="-1" class="flex-1 min-h-[12rem] md:min-h-0 overflow-y-auto space-y-1.5 pr-0.5 focus:outline-none"></ul>
             <div class="mt-2 flex gap-2 shrink-0">
               <input id="acNewInput" type="text" placeholder="Neues Kriterium hinzufügen…" class="flex-1 bg-bg border border-border rounded px-3 py-1.5 text-sm">
               <button type="button" id="acAddBtn" class="px-3 py-1.5 rounded border border-border text-sm text-amber-300 hover:bg-cardHover shrink-0">＋</button>
             </div>
           </div>
           <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="hidden w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
-          <div id="acPreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1"></div>
+          <div id="acPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
         </div>
         <div data-panel="spec" class="t-panel hidden flex-1 min-h-0 flex flex-col">
           <div class="flex items-center justify-between mb-1.5 shrink-0">
@@ -538,7 +538,7 @@ function openTicket(id, initialMd = '') {
             <button type="button" id="specModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
           </div>
           <textarea name="handover_spec" placeholder="Handover-Spec (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.handover_spec)}</textarea>
-          <div id="specPreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1"></div>
+          <div id="specPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
         </div>
         <div data-panel="note" class="t-panel hidden flex-1 min-h-0 flex flex-col">
           <div class="flex items-center justify-between mb-1.5 shrink-0">
@@ -546,11 +546,11 @@ function openTicket(id, initialMd = '') {
             <button type="button" id="noteModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
           </div>
           <textarea name="completion_note" placeholder="Fertigstellungskommentar / Umsetzungsnotizen (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.completion_note)}</textarea>
-          <div id="notePreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-4 overflow-y-auto space-y-1"></div>
+          <div id="notePreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
         </div>
       </div>
 
-      <aside class="md:w-72 lg:w-80 shrink-0 border-t md:border-t-0 md:border-l border-border bg-bg/40 p-4 md:overflow-y-auto space-y-3">
+      <aside tabindex="-1" class="md:w-72 lg:w-80 shrink-0 border-t md:border-t-0 md:border-l border-border bg-bg/40 p-4 md:overflow-y-auto space-y-3 focus:outline-none">
         <div class="grid grid-cols-2 gap-2.5">
           <div>${lbl('App')}${sel('app_tag', APP_TAGS, it.app_tag)}</div>
           <div>${lbl('Bereich')}<input name="area" value="${esc(it.area)}" placeholder="z. B. Sync" class="${inp}"></div>
@@ -971,6 +971,42 @@ function openSettings() {
   dlg.addEventListener('click', e => {
     if (e.target === dlg && downOnBackdrop) dlg.close();
     downOnBackdrop = false;
+  });
+  const selectContents = el => {
+    const sel = window.getSelection();
+    if (!sel || !el) return;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
+  dlg.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'a') return;
+    const t = e.target;
+    if (t instanceof Element && (t.closest('input,textarea,[contenteditable="true"]') || t.isContentEditable)) return;
+    const selNode = window.getSelection()?.anchorNode;
+    const selEl = selNode instanceof Element ? selNode : selNode?.parentElement;
+    const ctxSelector = '#descPreview, #acPreview, #specPreview, #notePreview, #acList, aside';
+    const direct = (t instanceof Element && t.closest(ctxSelector)) || selEl?.closest(ctxSelector);
+    if (direct && !direct.closest('.hidden')) {
+      e.preventDefault();
+      selectContents(direct);
+      return;
+    }
+    const panel = dlg.querySelector('.t-panel:not(.hidden)');
+    if (!panel) return;
+    const ta = panel.querySelector('textarea:not(.hidden)');
+    if (ta) {
+      e.preventDefault();
+      ta.focus();
+      ta.select();
+      return;
+    }
+    const box = panel.querySelector('#descPreview:not(.hidden), #acPreview:not(.hidden), #specPreview:not(.hidden), #notePreview:not(.hidden), #acListWrap:not(.hidden) #acList');
+    if (box) {
+      e.preventDefault();
+      selectContents(box);
+    }
   });
 })();
 document.addEventListener('click', e => {
