@@ -12,7 +12,7 @@ const DEFAULT_SETTINGS = {
 const APP_TAGS = ['ember', 'Stash', 'Forge', 'Shared'];
 const APP_LABEL = { ember: 'ember', Stash: 'stash', Forge: 'forge', Shared: 'shared' };
 const APP_STYLE = {
-  ember: { badge: 'bg-orange-950/70 text-orange-300 border-orange-800/60', pill: 'bg-orange-500 text-black border-orange-500' },
+  ember: { badge: 'bg-violet-950/70 text-violet-300 border-violet-700/70', pill: 'bg-violet-400 text-black border-violet-400' },
   Stash: { badge: 'bg-emerald-950/70 text-emerald-300 border-emerald-800/60', pill: 'bg-emerald-500 text-black border-emerald-500' },
   Forge: { badge: 'bg-amber-950/70 text-amber-300 border-amber-800/60', pill: 'bg-amber-500 text-black border-amber-500' },
   Shared: { badge: 'bg-sky-950/70 text-sky-300 border-sky-800/60', pill: 'bg-sky-500 text-black border-sky-500' }
