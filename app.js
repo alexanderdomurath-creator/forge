@@ -191,44 +191,147 @@ function render() {
 }
 
 /* ---------- Ticket-Modal ---------- */
+function renderSimpleMd(src) {
+  const lines = esc(src || '').split('\n');
+  let html = '', inList = false;
+  const inline = s => s
+    .replace(/`([^`]+)`/g, '<code class="bg-card px-1 py-0.5 rounded text-amber-300 text-xs font-mono">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-zinc-100 font-semibold">$1</strong>');
+  for (const raw of lines) {
+    const l = raw.trimEnd();
+    if (/^[-*] /.test(l)) {
+      if (!inList) { html += '<ul class="list-disc pl-5 space-y-1 text-sm text-zinc-300">'; inList = true; }
+      html += `<li>${inline(l.slice(2))}</li>`;
+      continue;
+    }
+    if (inList) { html += '</ul>'; inList = false; }
+    if (l.startsWith('### ')) html += `<h4 class="text-sm font-semibold text-amber-300 mt-3 mb-1">${inline(l.slice(4))}</h4>`;
+    else if (l.startsWith('## ')) html += `<h3 class="text-base font-semibold text-amber-400 mt-3 mb-1">${inline(l.slice(3))}</h3>`;
+    else if (l.startsWith('# ')) html += `<h2 class="text-lg font-bold text-zinc-100 mt-2 mb-1.5">${inline(l.slice(2))}</h2>`;
+    else if (!l.trim()) html += '<div class="h-2"></div>';
+    else html += `<p class="text-sm text-zinc-300 leading-relaxed">${inline(l)}</p>`;
+  }
+  if (inList) html += '</ul>';
+  return html || '<p class="text-sm text-zinc-500 italic">Noch kein Inhalt vorhanden.</p>';
+}
+
 function openTicket(id) {
   const isNew = !id;
   const found = isNew ? null : state.items.find(i => i.id === id);
   if (!isNew && !found) return;
   const it = isNew ? normalizeItem({ id: 'NEU', app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...found };
-  const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-3 py-2">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
-  const inp = 'w-full bg-bg border border-border rounded px-3 py-2';
+  const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
+  const inp = 'w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm';
+  const lbl = t => `<label class="block text-[11px] uppercase tracking-wide text-zinc-400 mb-1">${t}</label>`;
   const children = isNew ? [] : live().filter(c => c.parent_id === it.id);
   const chip = (tid, prefix = '') => {
     const t = live().find(x => x.id === tid);
     const done = t && t.status === 'DONE';
-    return `<button type="button" data-jump="${esc(tid)}" class="px-2 py-0.5 rounded border border-border text-xs ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover">${prefix}${esc(tid)}${t ? ': ' + esc(t.title) : ''}</button>`;
+    return `<button type="button" data-jump="${esc(tid)}" class="px-2 py-0.5 rounded border border-border text-xs ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover text-left">${prefix}${esc(tid)}${t ? ': ' + esc(t.title) : ''}</button>`;
   };
   const linksHtml = isNew ? '' : [
-    it.parent_id ? `<div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400"><span>Hauptticket:</span>${chip(it.parent_id, '↳ ')}</div>` : '',
-    children.length ? `<div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400"><span>Untertickets:</span>${children.map(c => chip(c.id)).join('')}</div>` : '',
-    (it.depends_on || []).length ? `<div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400"><span>Voraussetzungen:</span>${it.depends_on.map(d => chip(d, '🔒 ')).join('')}</div>` : ''
+    it.parent_id ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Hauptticket</div><div class="flex flex-wrap gap-1">${chip(it.parent_id, '↳ ')}</div></div>` : '',
+    children.length ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Untertickets (${children.length})</div><div class="flex flex-wrap gap-1">${children.map(c => chip(c.id)).join('')}</div></div>` : '',
+    (it.depends_on || []).length ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Voraussetzungen</div><div class="flex flex-wrap gap-1">${it.depends_on.map(d => chip(d, '🔒 ')).join('')}</div></div>` : ''
   ].filter(Boolean).join('');
 
-  $('#ticketBody').innerHTML = `<form id="tForm" class="flex flex-col gap-3 text-base min-h-full">
-    <div class="flex justify-between"><b>${isNew ? 'Neues Ticket' : esc(it.id)}</b><button type="button" data-close="dlgTicket">✕</button></div>
-    <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="${inp}">
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${sel('app_tag', APP_TAGS, it.app_tag)}<input name="area" value="${esc(it.area)}" placeholder="Bereich" class="${inp}">${sel('priority', PRIOS, it.priority, PR_LABEL)}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-      <input name="parent_id" value="${esc(it.parent_id || '')}" placeholder="Hauptticket-ID (z. B. BL-06)" class="${inp}">
-      <input name="depends_on" value="${esc((it.depends_on || []).join(', '))}" placeholder="Abhängig von (z. B. BL-01, BL-03)" class="${inp}">
+  const dot = has => has ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 ml-1.5"></span>' : '';
+  const acCount = it.acceptance_criteria.length;
+  const tabBtn = (key, label, badge = '') => `<button type="button" data-tab="${key}" class="t-tab px-3 py-2 text-sm whitespace-nowrap border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 flex items-center">${label}${badge}</button>`;
+
+  $('#ticketBody').innerHTML = `<form id="tForm" class="flex flex-col h-full min-h-0">
+    <div class="px-4 sm:px-6 pt-3 pb-3 border-b border-border shrink-0 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <b class="text-amber-400 font-mono text-sm">${isNew ? 'Neues Ticket' : esc(it.id)}</b>
+          ${isNew ? '' : `<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-300">${esc(ST_LABEL[it.status] || it.status)}</span>`}
+        </div>
+        <button type="button" data-close="dlgTicket" class="text-zinc-400 hover:text-zinc-100 px-1.5 py-0.5">✕</button>
+      </div>
+      <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="w-full bg-bg border border-border rounded px-3 py-2 text-base font-medium">
     </div>
-    ${linksHtml ? `<div class="space-y-1.5 bg-bg/60 border border-border rounded p-2">${linksHtml}</div>` : ''}
-    <textarea name="description" rows="8" placeholder="Beschreibung" class="${inp} flex-[3] min-h-[8rem] leading-relaxed">${esc(it.description)}</textarea>
-    <textarea name="ac" rows="4" placeholder="Akzeptanzkriterien (eine pro Zeile)" class="${inp} flex-[2] min-h-[6rem]">${esc(it.acceptance_criteria.join('\n'))}</textarea>
-    <textarea name="handover_spec" rows="6" placeholder="Handover-Spec (Markdown)" class="${inp} flex-[2] min-h-[7rem] font-mono text-sm">${esc(it.handover_spec)}</textarea>
-    <textarea name="completion_note" rows="5" placeholder="Fertigstellungskommentar / Umsetzungsnotizen…" class="${inp} flex-[2] min-h-[6rem] font-mono text-sm border-emerald-900/60">${esc(it.completion_note)}</textarea>
-    <div class="flex flex-wrap gap-2 justify-between">
-      <div class="flex gap-2"><button class="bg-amber-500 text-black rounded px-3 py-1">Speichern</button>
-      ${isNew ? '' : '<button type="button" id="tPrompt" class="border border-border rounded px-3 py-1">Antigravity-Prompt kopieren</button>'}</div>
-      ${isNew ? '' : '<button type="button" id="tDel" class="text-red-400 px-2">Löschen</button>'}
-    </div></form>`;
+
+    <div class="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
+      <div class="flex-1 min-h-0 flex flex-col p-4 sm:p-5 md:overflow-hidden">
+        <div class="flex gap-1 border-b border-border mb-3 overflow-x-auto shrink-0">
+          ${tabBtn('desc', 'Beschreibung', dot(!!it.description.trim()))}
+          ${tabBtn('ac', 'Akzeptanzkriterien', acCount ? `<span class="ml-1.5 text-xs px-1.5 py-0.2 rounded bg-bg border border-border text-zinc-300">${acCount}</span>` : '')}
+          ${tabBtn('spec', 'Handover-Spec', dot(!!it.handover_spec.trim()))}
+          ${tabBtn('note', 'Umsetzungsnotiz', it.completion_note.trim() ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 ml-1.5"></span>' : '')}
+        </div>
+
+        <div data-panel="desc" class="t-panel flex-1 min-h-0 flex flex-col">
+          <textarea name="description" placeholder="Beschreibung des Tickets…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 text-sm leading-relaxed resize-none">${esc(it.description)}</textarea>
+        </div>
+        <div data-panel="ac" class="t-panel hidden flex-1 min-h-0 flex flex-col">
+          <p class="text-xs text-zinc-400 mb-1.5 shrink-0">Ein Akzeptanzkriterium pro Zeile.</p>
+          <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
+        </div>
+        <div data-panel="spec" class="t-panel hidden flex-1 min-h-0 flex flex-col">
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <span class="text-xs text-zinc-400">Markdown-Spezifikation</span>
+            <button type="button" id="specModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
+          </div>
+          <textarea name="handover_spec" placeholder="Handover-Spec (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.handover_spec)}</textarea>
+          <div id="specPreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto"></div>
+        </div>
+        <div data-panel="note" class="t-panel hidden flex-1 min-h-0 flex flex-col">
+          <textarea name="completion_note" placeholder="Fertigstellungskommentar / Umsetzungsnotizen…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.completion_note)}</textarea>
+        </div>
+      </div>
+
+      <aside class="md:w-72 lg:w-80 shrink-0 border-t md:border-t-0 md:border-l border-border bg-bg/40 p-4 md:overflow-y-auto space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>${lbl('App')}${sel('app_tag', APP_TAGS, it.app_tag)}</div>
+          <div>${lbl('Bereich')}<input name="area" value="${esc(it.area)}" placeholder="z. B. Sync" class="${inp}"></div>
+          <div>${lbl('Priorität')}${sel('priority', PRIOS, it.priority, PR_LABEL)}</div>
+          <div>${lbl('Status')}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-1 gap-2.5">
+          <div>${lbl('Hauptticket-ID')}<input name="parent_id" value="${esc(it.parent_id || '')}" placeholder="z. B. BL-06" class="${inp}"></div>
+          <div>${lbl('Abhängig von')}<input name="depends_on" value="${esc((it.depends_on || []).join(', '))}" placeholder="z. B. BL-01, BL-03" class="${inp}"></div>
+        </div>
+        ${linksHtml ? `<div class="pt-2 border-t border-border space-y-2.5">${linksHtml}</div>` : ''}
+      </aside>
+    </div>
+
+    <div class="px-4 sm:px-6 py-3 border-t border-border bg-card shrink-0 flex flex-wrap gap-2 justify-between items-center">
+      <div class="flex gap-2">
+        <button class="bg-amber-500 text-black font-medium rounded px-3.5 py-1.5 text-sm">Speichern</button>
+        ${isNew ? '' : '<button type="button" id="tPrompt" class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover">Antigravity-Prompt kopieren</button>'}
+      </div>
+      ${isNew ? '' : '<button type="button" id="tDel" class="text-red-400 hover:text-red-300 px-2 py-1 text-sm">Löschen</button>'}
+    </div>
+  </form>`;
   $('#dlgTicket').showModal();
+
+  const switchTab = key => {
+    $('#ticketBody').querySelectorAll('.t-tab').forEach(b => {
+      const on = b.dataset.tab === key;
+      b.classList.toggle('border-amber-400', on);
+      b.classList.toggle('text-amber-300', on);
+      b.classList.toggle('border-transparent', !on);
+      b.classList.toggle('text-zinc-400', !on);
+    });
+    $('#ticketBody').querySelectorAll('.t-panel').forEach(p => {
+      p.classList.toggle('hidden', p.dataset.panel !== key);
+    });
+  };
+  $('#ticketBody').querySelectorAll('.t-tab').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+  switchTab('desc');
+
+  let specPreviewOn = false;
+  const specArea = $('#ticketBody').querySelector('textarea[name="handover_spec"]');
+  const specPreview = $('#specPreview');
+  const specModeBtn = $('#specModeBtn');
+  specModeBtn.onclick = () => {
+    specPreviewOn = !specPreviewOn;
+    if (specPreviewOn) specPreview.innerHTML = renderSimpleMd(specArea.value);
+    specArea.classList.toggle('hidden', specPreviewOn);
+    specPreview.classList.toggle('hidden', !specPreviewOn);
+    specModeBtn.textContent = specPreviewOn ? 'Bearbeiten' : 'Vorschau';
+  };
+
   $('#ticketBody').querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => openTicket(b.dataset.jump); });
   if (!isNew) {
     $('#tPrompt').onclick = () => copyText(buildPrompt(it), 'Prompt kopiert');
