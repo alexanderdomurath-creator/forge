@@ -46,13 +46,177 @@ async function coachSend(text) {
     }
   } catch (e) { coachBubble('Fehler: ' + esc(e.message), 'bg-red-950'); }
 }
-$('#fabAI').onclick = () => $('#drawer').classList.toggle('hidden');
-$('#aiClose').onclick = () => $('#drawer').classList.add('hidden');
-$('#aiForm').onsubmit = e => { e.preventDefault(); const v = $('#aiInput').value.trim(); if (v) { $('#aiInput').value = ''; coachSend(v); } };
-$('#aiMic').onclick = () => {
+let activeRecognition = null;
+let mediaRecorder = null;
+let micBusy = false;
+
+function setMicUi(mode) {
+  const btn = $('#aiMic');
+  if (!btn) return;
+  if (mode === 'listening') {
+    btn.textContent = '⏹';
+    btn.disabled = false;
+    btn.className = 'px-2 rounded bg-red-600 text-white animate-pulse';
+    btn.title = 'Aufnahme stoppen';
+  } else if (mode === 'transcribing') {
+    btn.textContent = '⏳';
+    btn.disabled = true;
+    btn.className = 'px-2 rounded opacity-60';
+    btn.title = 'Transkribiere…';
+  } else {
+    btn.textContent = '🎤';
+    btn.disabled = false;
+    btn.className = 'px-2 rounded';
+    btn.title = 'Spracheingabe starten';
+  }
+}
+
+function stopActiveMic() {
+  if (activeRecognition) { try { activeRecognition.stop(); } catch (e) {} }
+  if (mediaRecorder && mediaRecorder.state === 'recording') { try { mediaRecorder.stop(); } catch (e) {} }
+}
+
+function appendTranscript(txt) {
+  const inp = $('#aiInput');
+  const clean = (txt || '').trim();
+  if (!clean) return;
+  const cur = inp.value.trim();
+  inp.value = cur ? `${cur} ${clean}` : clean;
+  inp.focus();
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+    fr.onerror = () => reject(fr.error || new Error('Audio-Konvertierung fehlgeschlagen'));
+    fr.readAsDataURL(blob);
+  });
+}
+
+async function transcribeWithGemini(blob) {
+  const key = geminiKey();
+  if (!key) throw new Error('Kein Gemini-API-Key in den Einstellungen.');
+  const data = await blobToBase64(blob);
+  const mimeType = (blob.type || 'audio/webm').split(';')[0];
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${state.settings.geminiModel}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents: [{
+        role: 'user',
+        parts: [
+          { inlineData: { mimeType, data } },
+          { text: 'Transkribiere diese Sprachnachricht wortgetreu auf Deutsch. Gib nur den reinen Text ohne Anführungszeichen oder Kommentare zurück.' }
+        ]
+      }]
+    })
+  });
+  if (!r.ok) throw new Error((await r.text()).slice(0, 150));
+  const parts = ((await r.json()).candidates || [{}])[0].content?.parts || [];
+  return parts.filter(p => p.text).map(p => p.text).join('').trim();
+}
+
+async function startMediaRecorder() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    return toast('Spracheingabe nicht unterstützt (HTTPS oder Browser-Berechtigung erforderlich).');
+  }
+  if (!geminiKey()) {
+    return toast('Spracheingabe im Browser nicht verfügbar – bitte Gemini-API-Key hinterlegen.');
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    const msg = (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError')
+      ? 'Mikrofon-Zugriff verweigert – bitte im Browser erlauben.'
+      : 'Mikrofon-Fehler: ' + e.message;
+    return toast(msg);
+  }
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    mediaRecorder = null;
+    const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/webm' });
+    if (!blob.size) { setMicUi('idle'); return; }
+    micBusy = true;
+    setMicUi('transcribing');
+    try {
+      const text = await transcribeWithGemini(blob);
+      if (!text) toast('Keine Sprache erkannt.');
+      else appendTranscript(text);
+    } catch (e) {
+      toast('Transkription fehlgeschlagen: ' + e.message);
+    } finally {
+      micBusy = false;
+      setMicUi('idle');
+    }
+  };
+  mediaRecorder = rec;
+  setMicUi('listening');
+  rec.start();
+}
+
+function startSpeechRecognition() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return toast('Spracheingabe nicht unterstützt');
-  const r = new SR(); r.lang = 'de-DE';
-  r.onresult = ev => { $('#aiInput').value = ev.results[0][0].transcript; };
-  r.start();
+  if (!SR) return startMediaRecorder();
+  const r = new SR();
+  r.lang = 'de-DE';
+  r.interimResults = true;
+  const base = $('#aiInput').value.trim();
+  let fallbackTriggered = false;
+  r.onstart = () => { activeRecognition = r; setMicUi('listening'); };
+  r.onresult = ev => {
+    const txt = Array.from(ev.results).map(res => res[0].transcript).join('').trim();
+    $('#aiInput').value = base ? `${base} ${txt}`.trim() : txt;
+  };
+  r.onerror = ev => {
+    activeRecognition = null;
+    setMicUi('idle');
+    if (ev.error === 'aborted') return;
+    if ((ev.error === 'network' || ev.error === 'service-not-allowed') && navigator.mediaDevices?.getUserMedia && window.MediaRecorder && geminiKey()) {
+      fallbackTriggered = true;
+      $('#aiInput').value = base;
+      startMediaRecorder();
+      return;
+    }
+    const msgs = {
+      'not-allowed': 'Mikrofon-Zugriff verweigert – bitte im Browser erlauben.',
+      'permission-denied': 'Mikrofon-Zugriff verweigert – bitte im Browser erlauben.',
+      'audio-capture': 'Kein Mikrofon gefunden.',
+      'no-speech': 'Keine Sprache erkannt.',
+      'network': 'Spracherkennung nicht erreichbar (Browser blockiert ggf. den Dienst).',
+      'service-not-allowed': 'Spracherkennung vom Browser blockiert.'
+    };
+    toast(msgs[ev.error] || ('Spracheingabe-Fehler: ' + ev.error));
+  };
+  r.onend = () => {
+    activeRecognition = null;
+    if (!fallbackTriggered && !mediaRecorder && !micBusy) setMicUi('idle');
+    if ($('#aiInput').value) $('#aiInput').focus();
+  };
+  try {
+    activeRecognition = r;
+    setMicUi('listening');
+    r.start();
+  } catch (e) {
+    activeRecognition = null;
+    setMicUi('idle');
+    toast('Spracheingabe konnte nicht gestartet werden: ' + e.message);
+  }
+}
+
+$('#fabAI').onclick = () => $('#drawer').classList.toggle('hidden');
+$('#aiClose').onclick = () => { stopActiveMic(); $('#drawer').classList.add('hidden'); };
+$('#aiForm').onsubmit = e => { e.preventDefault(); stopActiveMic(); const v = $('#aiInput').value.trim(); if (v) { $('#aiInput').value = ''; coachSend(v); } };
+$('#aiMic').onclick = () => {
+  if (micBusy) return;
+  if (activeRecognition || (mediaRecorder && mediaRecorder.state === 'recording')) {
+    stopActiveMic();
+    return;
+  }
+  startSpeechRecognition();
 };
