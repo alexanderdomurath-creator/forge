@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS = {
   geminiModel: 'gemini-2.5-flash'
 };
 const APP_TAGS = ['ember', 'Stash', 'Forge', 'Shared'];
+const APP_LABEL = { ember: 'ember', Stash: 'stash', Forge: 'forge', Shared: 'shared' };
 const APP_STYLE = {
   ember: { badge: 'bg-orange-950/70 text-orange-300 border-orange-800/60', pill: 'bg-orange-500 text-black border-orange-500' },
   Stash: { badge: 'bg-emerald-950/70 text-emerald-300 border-emerald-800/60', pill: 'bg-emerald-500 text-black border-emerald-500' },
@@ -153,7 +154,7 @@ function buildTicketMarkdown(it, { includeNote = false } = {}) {
   const parts = [
     `# ${includeNote ? '' : 'Aufgabe '}${it.id}: ${it.title}`,
     '',
-    `**Scope:** ${it.app_tag}${it.area ? ' / ' + it.area : ''}`,
+    `**Scope:** ${APP_LABEL[it.app_tag] || it.app_tag.toLowerCase()}${it.area ? ' / ' + it.area : ''}`,
     `**Priorität:** ${PR_LABEL[it.priority]} | **Status:** ${ST_LABEL[it.status]}`,
     '',
     '## Beschreibung',
@@ -282,7 +283,8 @@ function download(name, txt) { const a = document.createElement('a'); a.href = U
 
 function appBadge(tag) {
   const st = (APP_STYLE[tag] || APP_STYLE.Shared).badge;
-  return `<span class="px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${esc(tag)}</span>`;
+  const label = APP_LABEL[tag] || String(tag || '').toLowerCase();
+  return `<span class="px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${esc(label)}</span>`;
 }
 function filteredBase() {
   const q = ui.q.toLowerCase();
@@ -328,7 +330,8 @@ function render() {
   $('#pills').innerHTML = ['Alle', ...APP_TAGS].map(p => {
     const active = ui.app === p;
     const activeCls = p === 'Alle' ? 'bg-amber-500 text-black border-amber-500' : (APP_STYLE[p] || APP_STYLE.Shared).pill;
-    return `<button data-app="${p}" class="px-3 py-1 rounded-full text-xs border whitespace-nowrap ${active ? activeCls + ' font-medium' : 'border-border bg-card text-zinc-300 hover:bg-cardHover'}">${p} <span class="opacity-70">(${counts[p] || 0})</span></button>`;
+    const label = p === 'Alle' ? 'Alle' : (APP_LABEL[p] || p.toLowerCase());
+    return `<button data-app="${p}" class="px-3 py-1 rounded-full text-xs border whitespace-nowrap ${active ? activeCls + ' font-medium' : 'border-border bg-card text-zinc-300 hover:bg-cardHover'}">${label} <span class="opacity-70">(${counts[p] || 0})</span></button>`;
   }).join('');
   $('#viewToggle').textContent = ui.view === 'board' ? 'Liste' : 'Board';
   const dot = c => `<span class="inline-block w-2 h-2 rounded-full ${c}"></span>`;
@@ -585,7 +588,7 @@ function openTicket(id, initialMd = '') {
 
       <aside tabindex="-1" class="md:w-72 lg:w-80 shrink-0 border-t md:border-t-0 md:border-l border-border bg-bg/40 p-4 md:overflow-y-auto space-y-3 focus:outline-none">
         <div class="grid grid-cols-2 gap-2.5">
-          <div>${lbl('App')}${sel('app_tag', APP_TAGS, it.app_tag)}</div>
+          <div>${lbl('App')}${sel('app_tag', APP_TAGS, it.app_tag, APP_LABEL)}</div>
           <div>${lbl('Bereich')}<input name="area" value="${esc(it.area)}" placeholder="z. B. Sync" class="${inp}"></div>
           <div>${lbl('Priorität')}${sel('priority', PRIOS, it.priority, PR_LABEL)}</div>
           <div>${lbl('Status')}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
@@ -914,7 +917,7 @@ function openNewFromMarkdown() {
     parsed = { app_tag: ui.app !== 'Alle' ? ui.app : 'Forge', ...p };
     const st = ST_LABEL[parsed.status || 'OPEN'] || 'Offen';
     const pr = PR_LABEL[parsed.priority || 'MEDIUM'] || 'Mittel';
-    const scope = parsed.app_tag + (parsed.area ? ' / ' + parsed.area : '');
+    const scope = (APP_LABEL[parsed.app_tag] || parsed.app_tag.toLowerCase()) + (parsed.area ? ' / ' + parsed.area : '');
     prev.textContent = `${nextId()} · ${scope} · ${st} · ${pr} · „${parsed.title || '(ohne Titel)'}“`;
     btnCreate.disabled = false;
     btnEdit.disabled = false;
