@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261213-003';
+const APP_VERSION = 'v20261213-004';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -631,13 +631,35 @@ function renderBulkBar(visibleItems) {
   const visCount = visibleItems.length;
   const allVisSelected = visCount > 0 && visibleItems.every(i => ui.selected.has(i.id));
   const dis = selCount === 0 ? 'disabled' : '';
+  const groupOpts = [
+    {
+      label: 'Nach Status (Spalte)',
+      items: STATUSES.map(s => ({ val: `status:${s}`, text: `${ST_LABEL[s]}`, count: visibleItems.filter(i => i.status === s).length }))
+    },
+    {
+      label: 'Nach App',
+      items: APP_TAGS.map(a => ({ val: `app:${a}`, text: `${APP_LABEL[a] || a}`, count: visibleItems.filter(i => i.app_tag === a).length }))
+    },
+    {
+      label: 'Nach Typ',
+      items: ISSUE_TYPES.map(t => ({ val: `type:${t}`, text: `${ISSUE_TYPE_LABEL[t]}`, count: visibleItems.filter(i => i.issue_type === t).length }))
+    },
+    {
+      label: 'Nach Priorität',
+      items: PRIOS.map(p => ({ val: `prio:${p}`, text: `${PR_LABEL[p]}`, count: visibleItems.filter(i => i.priority === p).length }))
+    }
+  ].map(g => `<optgroup label="${esc(g.label)}">${g.items.map(o => `<option value="${esc(o.val)}" ${o.count === 0 ? 'disabled' : ''}>${esc(o.text)} (${o.count})</option>`).join('')}</optgroup>`).join('');
 
   bar.classList.remove('hidden');
   bar.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-      <div class="flex items-center gap-2">
-        <span class="font-semibold text-amber-400">${selCount} ausgewählt</span>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="font-semibold text-amber-400 mr-0.5">${selCount} ausgewählt</span>
         <button type="button" id="bulkSelectAll" ${visCount === 0 ? 'disabled' : ''} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40">${allVisSelected ? 'Sichtbare abwählen' : `Alle sichtbaren (${visCount})`}</button>
+        <select id="bulkQuickSelect" ${visCount === 0 ? 'disabled' : ''} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40" title="Gruppe zur Auswahl hinzufügen">
+          <option value="">+ Gruppe auswählen…</option>
+          ${groupOpts}
+        </select>
         <button type="button" id="bulkClear" ${dis} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40">Keine</button>
       </div>
       <div class="flex items-center gap-1.5">
@@ -669,6 +691,19 @@ function renderBulkBar(visibleItems) {
   $('#bulkSelectAll').onclick = () => {
     if (allVisSelected) visibleItems.forEach(i => ui.selected.delete(i.id));
     else visibleItems.forEach(i => ui.selected.add(i.id));
+    render();
+  };
+  $('#bulkQuickSelect').onchange = e => {
+    const val = e.target.value;
+    if (!val) return;
+    const [kind, key] = val.split(':');
+    const pred = {
+      status: i => i.status === key,
+      app: i => i.app_tag === key,
+      type: i => i.issue_type === key,
+      prio: i => i.priority === key
+    }[kind];
+    if (pred) visibleItems.filter(pred).forEach(i => ui.selected.add(i.id));
     render();
   };
   $('#bulkClear').onclick = () => { ui.selected.clear(); render(); };
