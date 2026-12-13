@@ -96,14 +96,18 @@ const live = () => state.items.filter(i => !i.deleted_at);
 function geminiKey() { return localStorage.getItem('forge_gemini_key') || localStorage.getItem('fuel_and_flow_gemini_key') || ''; }
 
 /* ---------- Domain-Operationen (auch vom AI Coach genutzt) ---------- */
-function nextId() {
+function usedIdNumbers() {
   const used = new Set();
   state.items.forEach(i => {
     const m = /^BL-(\d+)$/i.exec(String(i.id || '').trim());
     if (m) used.add(+m[1]);
   });
+  return used;
+}
+function nextId(used = usedIdNumbers()) {
   let n = 1;
   while (used.has(n)) n++;
+  used.add(n);
   return 'BL-' + String(n).padStart(2, '0');
 }
 function getOpenTasks({ app_tag, priority, status } = {}) {
@@ -150,6 +154,43 @@ function mergeItems(remote, dry) {
   });
   if (!dry) state.items = [...map.values()];
   return { added, updated };
+}
+function isPlaceholderId(id) {
+  return !id || /^(BL-XX|NEU|<ID>)$/i.test(String(id).trim());
+}
+function importJsonItems(remote, { assignNewIds = false, dry = false } = {}) {
+  const list = (Array.isArray(remote) ? remote : []).filter(r => r && typeof r === 'object');
+  const used = usedIdNumbers();
+  const map = new Map(state.items.map(i => [i.id, i]));
+  const idMap = new Map();
+  const newItems = [];
+  let added = 0, updated = 0;
+
+  list.forEach(r => {
+    const rawId = String(r.id || r.ticket_id || '').trim();
+    const forceNew = assignNewIds || isPlaceholderId(rawId);
+    if (forceNew) {
+      const newId = nextId(used);
+      if (rawId && !isPlaceholderId(rawId)) idMap.set(rawId.toUpperCase(), newId);
+      const item = normalizeItem({ ...r, id: newId, ticket_id: undefined });
+      newItems.push(item);
+      added++;
+      if (!dry) map.set(item.id, item);
+    } else {
+      const n = normalizeItem(r), l = map.get(n.id);
+      if (!l) { added++; newItems.push(n); if (!dry) map.set(n.id, n); }
+      else if (n.updated_at > l.updated_at) { updated++; if (!dry) map.set(n.id, n); }
+    }
+  });
+
+  if (!dry && idMap.size) {
+    newItems.forEach(it => {
+      if (it.parent_id && idMap.has(it.parent_id)) it.parent_id = idMap.get(it.parent_id);
+      if (it.depends_on.length) it.depends_on = [...new Set(it.depends_on.map(d => idMap.get(d) || d))];
+    });
+  }
+  if (!dry) state.items = [...map.values()];
+  return { added, updated, newIds: newItems.map(i => i.id) };
 }
 function buildTicketMarkdown(it, { includeNote = false } = {}) {
   const ac = it.acceptance_criteria.length ? it.acceptance_criteria.map(a => '- ' + a).join('\n') : '- (keine definiert)';
@@ -881,20 +922,38 @@ function openIO() {
   <div class="flex flex-wrap gap-2 text-sm"><button id="ioCopy" class="border border-border rounded px-3 py-1">JSON kopieren</button><button id="ioDl" class="border border-border rounded px-3 py-1">JSON herunterladen</button>
   <label class="border border-border rounded px-3 py-1 cursor-pointer">Datei wählen<input id="ioFile" type="file" accept=".json,application/json" class="hidden"></label></div>
   <textarea id="ioText" rows="8" placeholder="JSON hier einfügen…" class="w-full bg-bg border border-border rounded p-2 text-xs font-mono"></textarea>
+  <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none"><input id="ioNewIds" type="checkbox" checked class="accent-amber-500"> Neue BL-IDs automatisch vergeben (als neue Tickets importieren)</label>
   <div id="ioPrev" class="text-sm text-zinc-400"></div><button id="ioApply" disabled class="bg-amber-500 text-black rounded px-3 py-1 text-sm disabled:opacity-40">Importieren</button>`;
   $('#dlgIO').showModal();
   let parsed = null;
   const preview = () => {
     parsed = null; $('#ioApply').disabled = true;
     const t = $('#ioText').value.trim(); if (!t) { $('#ioPrev').textContent = ''; return; }
-    try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : j.items; if (!Array.isArray(arr)) throw 0; const r = mergeItems(arr, true); parsed = arr; $('#ioPrev').textContent = `${r.added} neue Tickets, ${r.updated} aktualisierte Tickets erkannt`; $('#ioApply').disabled = !(r.added || r.updated); }
-    catch (e) { $('#ioPrev').textContent = 'Ungültiges JSON'; }
+    try {
+      const j = JSON.parse(t);
+      const arr = Array.isArray(j) ? j : j.items;
+      if (!Array.isArray(arr)) throw 0;
+      const assignNewIds = $('#ioNewIds').checked;
+      const r = importJsonItems(arr, { assignNewIds, dry: true });
+      parsed = arr;
+      const idInfo = r.newIds.length
+        ? ` (${r.newIds.length <= 5 ? r.newIds.join(', ') : `${r.newIds[0]} … ${r.newIds[r.newIds.length - 1]}`})`
+        : '';
+      $('#ioPrev').textContent = `${r.added} neue Tickets${idInfo}, ${r.updated} aktualisierte Tickets erkannt`;
+      $('#ioApply').disabled = !(r.added || r.updated);
+    } catch (e) { $('#ioPrev').textContent = 'Ungültiges JSON'; }
   };
   $('#ioText').oninput = preview;
+  $('#ioNewIds').onchange = preview;
   $('#ioCopy').onclick = () => copyText(exportJson(), 'JSON kopiert');
   $('#ioDl').onclick = () => download(`forge-backlog-${nowIso().slice(0, 10)}.json`, exportJson());
   $('#ioFile').onchange = async e => { const f = e.target.files[0]; if (f) { $('#ioText').value = await f.text(); preview(); } };
-  $('#ioApply').onclick = () => { mergeItems(parsed); saveState(); $('#dlgIO').close(); toast('Importiert'); };
+  $('#ioApply').onclick = () => {
+    const r = importJsonItems(parsed, { assignNewIds: $('#ioNewIds').checked });
+    saveState();
+    $('#dlgIO').close();
+    toast(`${r.added + r.updated} Ticket(s) importiert`);
+  };
 }
 
 function openNewFromMarkdown() {
