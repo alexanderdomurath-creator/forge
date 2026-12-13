@@ -85,9 +85,14 @@ function geminiKey() { return localStorage.getItem('forge_gemini_key') || localS
 
 /* ---------- Domain-Operationen (auch vom AI Coach genutzt) ---------- */
 function nextId() {
-  let max = 0;
-  state.items.forEach(i => { const m = /^BL-(\d+)$/.exec(i.id); if (m) max = Math.max(max, +m[1]); });
-  return 'BL-' + String(max + 1).padStart(2, '0');
+  const used = new Set();
+  state.items.forEach(i => {
+    const m = /^BL-(\d+)$/i.exec(String(i.id || '').trim());
+    if (m) used.add(+m[1]);
+  });
+  let n = 1;
+  while (used.has(n)) n++;
+  return 'BL-' + String(n).padStart(2, '0');
 }
 function getOpenTasks({ app_tag, priority, status } = {}) {
   return live().filter(i => (status ? i.status === status : i.status !== 'DONE') && (!app_tag || i.app_tag === app_tag) && (!priority || i.priority === priority))
@@ -460,7 +465,7 @@ function openTicket(id) {
   const isNew = !id;
   const found = isNew ? null : state.items.find(i => i.id === id);
   if (!isNew && !found) return;
-  const it = isNew ? normalizeItem({ id: 'NEU', app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...found };
+  const it = isNew ? normalizeItem({ id: nextId(), app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...found };
   const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
   const inp = 'w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm';
   const lbl = t => `<label class="block text-[11px] uppercase tracking-wide text-zinc-400 mb-1">${t}</label>`;
@@ -484,8 +489,8 @@ function openTicket(id) {
     <div class="px-4 sm:px-6 pt-3 pb-3 border-b border-border shrink-0 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <b class="text-amber-400 font-mono text-sm">${isNew ? 'Neues Ticket' : esc(it.id)}</b>
-          ${isNew ? '' : `<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-300">${esc(ST_LABEL[it.status] || it.status)}</span>`}
+          <b class="text-amber-400 font-mono text-sm">${esc(it.id)}</b>
+          ${isNew ? '<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-400">Neues Ticket</span>' : `<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-300">${esc(ST_LABEL[it.status] || it.status)}</span>`}
         </div>
         <button type="button" data-close="dlgTicket" class="text-zinc-400 hover:text-zinc-100 px-1.5 py-0.5">✕</button>
       </div>
