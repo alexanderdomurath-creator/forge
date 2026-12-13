@@ -192,27 +192,147 @@ function render() {
 
 /* ---------- Ticket-Modal ---------- */
 function renderSimpleMd(src) {
-  const lines = esc(src || '').split('\n');
-  let html = '', inList = false;
-  const inline = s => s
-    .replace(/`([^`]+)`/g, '<code class="bg-card px-1 py-0.5 rounded text-amber-300 text-xs font-mono">$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-zinc-100 font-semibold">$1</strong>');
+  const inline = s => {
+    const codes = [];
+    let out = esc(s).replace(/`([^`\n]+)`/g, (_, c) => {
+      codes.push(`<code class="bg-[#232733] border border-zinc-700/50 px-1.5 py-0.5 rounded text-zinc-200 text-[0.82em] font-mono">${c}</code>`);
+      return `\x00C${codes.length - 1}\x00`;
+    });
+    out = out
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong class="text-zinc-100 font-semibold">$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em class="italic text-zinc-300">$1</em>')
+      .replace(/(?<![a-zA-Z0-9_])_([^_\n]+)_(?![a-zA-Z0-9_])/g, '<em class="italic text-zinc-300">$1</em>');
+    return out.replace(/\x00C(\d+)\x00/g, (_, i) => codes[+i]);
+  };
+
+  const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
+  let html = '';
+  const listStack = [];
+  let inCode = false, codeLines = [];
+
+  const closeListsTo = (minIndent = -1, keepSameTag = null) => {
+    while (listStack.length) {
+      const top = listStack[listStack.length - 1];
+      if (top.indent < minIndent) break;
+      if (top.indent === minIndent && top.tag === keepSameTag) break;
+      html += `</li></${listStack.pop().tag}>`;
+    }
+  };
+  const openList = (tag, indent) => {
+    const depth = listStack.length;
+    const cls = tag === 'ol'
+      ? 'list-decimal pl-5 space-y-1 text-sm text-zinc-300'
+      : depth === 0
+        ? 'list-disc pl-5 space-y-1.5 text-sm text-zinc-300 my-1.5'
+        : depth === 1
+          ? 'list-[circle] pl-5 space-y-1 text-sm text-zinc-300 mt-1'
+          : 'list-[square] pl-5 space-y-1 text-sm text-zinc-300 mt-1';
+    if (depth === 0 && tag === 'ol') html += `<ol class="${cls} my-1.5">`;
+    else html += `<${tag} class="${cls}">`;
+    listStack.push({ tag, indent, hasLi: false });
+  };
+
   for (const raw of lines) {
     const l = raw.trimEnd();
-    if (/^[-*] /.test(l)) {
-      if (!inList) { html += '<ul class="list-disc pl-5 space-y-1 text-sm text-zinc-300">'; inList = true; }
-      html += `<li>${inline(l.slice(2))}</li>`;
+    if (/^```/.test(l.trim())) {
+      if (inCode) {
+        html += `<pre class="bg-card border border-border rounded-md p-3 my-2 overflow-x-auto text-xs font-mono text-zinc-200 leading-relaxed"><code>${esc(codeLines.join('\n'))}</code></pre>`;
+        inCode = false; codeLines = [];
+      } else {
+        closeListsTo();
+        inCode = true; codeLines = [];
+      }
       continue;
     }
-    if (inList) { html += '</ul>'; inList = false; }
-    if (l.startsWith('### ')) html += `<h4 class="text-sm font-semibold text-amber-300 mt-3 mb-1">${inline(l.slice(4))}</h4>`;
-    else if (l.startsWith('## ')) html += `<h3 class="text-base font-semibold text-amber-400 mt-3 mb-1">${inline(l.slice(3))}</h3>`;
-    else if (l.startsWith('# ')) html += `<h2 class="text-lg font-bold text-zinc-100 mt-2 mb-1.5">${inline(l.slice(2))}</h2>`;
-    else if (!l.trim()) html += '<div class="h-2"></div>';
-    else html += `<p class="text-sm text-zinc-300 leading-relaxed">${inline(l)}</p>`;
+    if (inCode) { codeLines.push(raw); continue; }
+
+    const listMatch = l.match(/^([ \t]*)([-*+]|\d+\.)\s+(.*)$/);
+    if (listMatch) {
+      const indent = listMatch[1].replace(/\t/g, '  ').length;
+      const tag = /^\d+\./.test(listMatch[2]) ? 'ol' : 'ul';
+      closeListsTo(indent, tag);
+      const top = listStack[listStack.length - 1];
+      if (!top || top.indent < indent) openList(tag, indent);
+      else if (top.hasLi) html += '</li>';
+      listStack[listStack.length - 1].hasLi = true;
+      html += `<li class="leading-relaxed">${inline(listMatch[3])}`;
+      continue;
+    }
+
+    closeListsTo();
+    if (/^#{1,4}\s+/.test(l)) {
+      const lvl = l.match(/^(#{1,4})\s+/)[1].length;
+      const txt = inline(l.slice(lvl + 1));
+      const cls = lvl === 1 ? 'text-base font-bold text-zinc-100 mt-3 mb-1.5'
+        : lvl === 2 ? 'text-[15px] font-bold text-zinc-100 mt-3.5 mb-1.5'
+        : lvl === 3 ? 'text-sm font-semibold text-amber-300 mt-3 mb-1'
+        : 'text-sm font-semibold text-zinc-200 mt-2.5 mb-1';
+      html += `<h${lvl + 1} class="${cls}">${txt}</h${lvl + 1}>`;
+    } else if (/^>\s?/.test(l)) {
+      html += `<blockquote class="border-l-2 border-zinc-600 pl-3 text-sm text-zinc-400 italic my-1.5">${inline(l.replace(/^>\s?/, ''))}</blockquote>`;
+    } else if (/^([-*_])\1{2,}$/.test(l.trim())) {
+      html += '<hr class="border-border my-3">';
+    } else if (!l.trim()) {
+      html += '<div class="h-1.5"></div>';
+    } else {
+      html += `<p class="text-sm text-zinc-300 leading-relaxed">${inline(l)}</p>`;
+    }
   }
-  if (inList) html += '</ul>';
+  if (inCode) html += `<pre class="bg-card border border-border rounded-md p-3 my-2 overflow-x-auto text-xs font-mono text-zinc-200 leading-relaxed"><code>${esc(codeLines.join('\n'))}</code></pre>`;
+  closeListsTo();
   return html || '<p class="text-sm text-zinc-500 italic">Noch kein Inhalt vorhanden.</p>';
+}
+
+function htmlToMd(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const walk = (node, depth = 0) => {
+    if (node.nodeType === 3) return node.nodeValue.replace(/\s+/g, ' ');
+    if (node.nodeType !== 1) return '';
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'style' || tag === 'script') return '';
+    if (tag === 'br') return '\n';
+    if (tag === 'pre') return `\n\`\`\`\n${node.textContent.replace(/^\n+|\n+$/g, '')}\n\`\`\`\n`;
+    if (tag === 'code') {
+      const t = node.textContent.trim();
+      return t ? `\`${t}\`` : '';
+    }
+    const inner = [...node.childNodes].map(c => walk(c, depth)).join('');
+    if (tag === 'strong' || tag === 'b') return inner.trim() ? `**${inner.trim()}**` : '';
+    if (tag === 'em' || tag === 'i') return inner.trim() ? `*${inner.trim()}*` : '';
+    if (/^h[1-4]$/.test(tag)) return `\n${'#'.repeat(+tag[1])} ${inner.trim()}\n`;
+    if (tag === 'ul' || tag === 'ol') {
+      const items = [...node.children].filter(c => c.tagName.toLowerCase() === 'li');
+      return '\n' + items.map((li, i) => {
+        const prefix = '  '.repeat(depth) + (tag === 'ol' ? `${i + 1}. ` : '- ');
+        const parts = [...li.childNodes].map(c => walk(c, depth + 1)).join('').replace(/\n{2,}/g, '\n').trim();
+        return prefix + parts;
+      }).join('\n') + '\n';
+    }
+    if (tag === 'li') return inner;
+    if (tag === 'p' || tag === 'div' || tag === 'section' || tag === 'blockquote') {
+      const t = inner.trim();
+      return t ? (tag === 'blockquote' ? `\n> ${t}\n` : `\n${t}\n`) : '';
+    }
+    return inner;
+  };
+  return walk(doc.body).replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function attachSmartPaste(textarea) {
+  textarea.addEventListener('paste', e => {
+    const html = e.clipboardData?.getData('text/html') || '';
+    const plain = e.clipboardData?.getData('text/plain') || '';
+    const looksLikeMd = /(^|\n)\s*([-*]|\d+\.|#{1,4})\s|`[^`]+`|\*\*[^*]+\*\*/.test(plain);
+    const hasRichTags = /<(h[1-6]|ul|ol|li|pre|code|strong|b|em|i)\b/i.test(html);
+    if (!hasRichTags || looksLikeMd) return;
+    const md = htmlToMd(html);
+    if (!md) return;
+    e.preventDefault();
+    const s = textarea.selectionStart, end = textarea.selectionEnd;
+    textarea.value = textarea.value.slice(0, s) + md + textarea.value.slice(end);
+    textarea.selectionStart = textarea.selectionEnd = s + md.length;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }
 
 function openTicket(id) {
@@ -283,10 +403,15 @@ function openTicket(id) {
             <button type="button" id="specModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
           </div>
           <textarea name="handover_spec" placeholder="Handover-Spec (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.handover_spec)}</textarea>
-          <div id="specPreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto"></div>
+          <div id="specPreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1"></div>
         </div>
         <div data-panel="note" class="t-panel hidden flex-1 min-h-0 flex flex-col">
-          <textarea name="completion_note" placeholder="Fertigstellungskommentar / Umsetzungsnotizen…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.completion_note)}</textarea>
+          <div class="flex items-center justify-between mb-1.5 shrink-0">
+            <span class="text-xs text-zinc-400">Markdown-Umsetzungsnotiz</span>
+            <button type="button" id="noteModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
+          </div>
+          <textarea name="completion_note" placeholder="Fertigstellungskommentar / Umsetzungsnotizen (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.completion_note)}</textarea>
+          <div id="notePreview" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-4 overflow-y-auto space-y-1"></div>
         </div>
       </div>
 
@@ -385,17 +510,20 @@ function openTicket(id) {
   $('#ticketBody').querySelectorAll('.t-tab').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
   switchTab('desc');
 
-  let specPreviewOn = false;
-  const specArea = $('#ticketBody').querySelector('textarea[name="handover_spec"]');
-  const specPreview = $('#specPreview');
-  const specModeBtn = $('#specModeBtn');
-  specModeBtn.onclick = () => {
-    specPreviewOn = !specPreviewOn;
-    if (specPreviewOn) specPreview.innerHTML = renderSimpleMd(specArea.value);
-    specArea.classList.toggle('hidden', specPreviewOn);
-    specPreview.classList.toggle('hidden', !specPreviewOn);
-    specModeBtn.textContent = specPreviewOn ? 'Bearbeiten' : 'Vorschau';
+  const bindMdEditor = (area, preview, btn, startInPreview = false) => {
+    let previewOn = startInPreview;
+    const sync = () => {
+      if (previewOn) preview.innerHTML = renderSimpleMd(area.value);
+      area.classList.toggle('hidden', previewOn);
+      preview.classList.toggle('hidden', !previewOn);
+      btn.textContent = previewOn ? 'Bearbeiten' : 'Vorschau';
+    };
+    attachSmartPaste(area);
+    btn.onclick = () => { previewOn = !previewOn; sync(); };
+    sync();
   };
+  bindMdEditor($('#ticketBody').querySelector('textarea[name="handover_spec"]'), $('#specPreview'), $('#specModeBtn'), false);
+  bindMdEditor($('#ticketBody').querySelector('textarea[name="completion_note"]'), $('#notePreview'), $('#noteModeBtn'), !!it.completion_note.trim());
 
   $('#ticketBody').querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => openTicket(b.dataset.jump); });
   if (!isNew) {
