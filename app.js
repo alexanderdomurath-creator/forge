@@ -133,9 +133,30 @@ function mergeItems(remote, dry) {
   if (!dry) state.items = [...map.values()];
   return { added, updated };
 }
-function buildPrompt(it) {
+function buildTicketMarkdown(it, { includeNote = false } = {}) {
   const ac = it.acceptance_criteria.length ? it.acceptance_criteria.map(a => '- ' + a).join('\n') : '- (keine definiert)';
-  return `# Aufgabe ${it.id}: ${it.title}\n\n**Scope:** ${it.app_tag}${it.area ? ' / ' + it.area : ''}\n**Priorität:** ${PR_LABEL[it.priority]} | **Status:** ${ST_LABEL[it.status]}\n\n## Beschreibung\n${it.description || '-'}\n\n## Akzeptanzkriterien\n${ac}\n\n## Handover-Spezifikation\n${it.handover_spec || '-'}\n`;
+  const parts = [
+    `# ${includeNote ? '' : 'Aufgabe '}${it.id}: ${it.title}`,
+    '',
+    `**Scope:** ${it.app_tag}${it.area ? ' / ' + it.area : ''}`,
+    `**Priorität:** ${PR_LABEL[it.priority]} | **Status:** ${ST_LABEL[it.status]}`,
+    '',
+    '## Beschreibung',
+    it.description || '-',
+    '',
+    '## Akzeptanzkriterien',
+    ac,
+    '',
+    '## Handover-Spezifikation',
+    it.handover_spec || '-'
+  ];
+  if (includeNote) {
+    parts.push('', '## Umsetzungsnotiz', it.completion_note || '-');
+  }
+  return parts.join('\n') + '\n';
+}
+function buildPrompt(it) {
+  return buildTicketMarkdown(it, { includeNote: false });
 }
 function exportJson() { return JSON.stringify({ app: 'forge', exported_at: nowIso(), items: live() }, null, 2); }
 
@@ -431,9 +452,10 @@ function openTicket(id) {
     </div>
 
     <div class="px-4 sm:px-6 py-3 border-t border-border bg-card shrink-0 flex flex-wrap gap-2 justify-between items-center">
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <button class="bg-amber-500 text-black font-medium rounded px-3.5 py-1.5 text-sm">Speichern</button>
         ${isNew ? '' : '<button type="button" id="tPrompt" class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover">Antigravity-Prompt kopieren</button>'}
+        <button type="button" id="tCopyMd" class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover">Markdown kopieren</button>
       </div>
       ${isNew ? '' : '<button type="button" id="tDel" class="text-red-400 hover:text-red-300 px-2 py-1 text-sm">Löschen</button>'}
     </div>
@@ -526,8 +548,24 @@ function openTicket(id) {
   bindMdEditor($('#ticketBody').querySelector('textarea[name="completion_note"]'), $('#notePreview'), $('#noteModeBtn'), !!it.completion_note.trim());
 
   $('#ticketBody').querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => openTicket(b.dataset.jump); });
+  const currentTicketData = () => {
+    const f = new FormData($('#tForm')), d = Object.fromEntries(f);
+    return {
+      ...it,
+      app_tag: d.app_tag || it.app_tag,
+      area: (d.area ?? it.area).trim(),
+      title: (d.title ?? it.title).trim() || '(ohne Titel)',
+      description: d.description ?? it.description,
+      status: d.status || it.status,
+      priority: d.priority || it.priority,
+      handover_spec: d.handover_spec ?? it.handover_spec,
+      completion_note: d.completion_note ?? it.completion_note,
+      acceptance_criteria: (d.ac ?? '').split('\n').map(s => s.trim()).filter(Boolean)
+    };
+  };
+  $('#tCopyMd').onclick = () => copyText(buildTicketMarkdown(currentTicketData(), { includeNote: true }), 'Markdown kopiert');
   if (!isNew) {
-    $('#tPrompt').onclick = () => copyText(buildPrompt(it), 'Prompt kopiert');
+    $('#tPrompt').onclick = () => copyText(buildPrompt(currentTicketData()), 'Prompt kopiert');
     $('#tDel').onclick = () => {
       if (!confirm('Ticket ' + it.id + ' wirklich löschen?')) return;
       deleteItem(id); $('#dlgTicket').close(); toast('Gelöscht');
