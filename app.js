@@ -158,6 +158,96 @@ function buildTicketMarkdown(it, { includeNote = false } = {}) {
 function buildPrompt(it) {
   return buildTicketMarkdown(it, { includeNote: false });
 }
+function parseTicketMarkdown(md) {
+  const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+  const res = {};
+  const metaLines = [];
+  let inCode = false;
+  let curSec = null;
+  const sections = {};
+  const secKey = h => {
+    const k = h.trim().toLowerCase();
+    if (/^(beschreibung|description)$/.test(k)) return 'description';
+    if (/^(akzeptanzkriterien|acceptance\s*criteria)$/.test(k)) return 'acceptance_criteria';
+    if (/^(handover-?spezifikation|handover-?spec|spezifikation|spec)$/.test(k)) return 'handover_spec';
+    if (/^(umsetzungsnotiz(?:en)?|completion\s*note|fertigstellungskommentar)$/.test(k)) return 'completion_note';
+    return null;
+  };
+  for (const raw of lines) {
+    if (/^```/.test(raw.trim())) {
+      inCode = !inCode;
+      if (curSec) sections[curSec].push(raw);
+      continue;
+    }
+    if (!inCode) {
+      const h1 = raw.match(/^#\s+(.+)$/);
+      if (h1 && !curSec && res.title === undefined) {
+        let t = h1[1].trim().replace(/^Aufgabe\s+/i, '');
+        const idMatch = t.match(/^(BL-\d+|NEU)\s*:\s*(.+)$/i);
+        res.title = idMatch ? idMatch[2].trim() : t;
+        continue;
+      }
+      const h2 = raw.match(/^##\s+(.+)$/);
+      if (h2) {
+        const mapped = secKey(h2[1]);
+        if (mapped) {
+          curSec = mapped;
+          sections[curSec] = sections[curSec] || [];
+          continue;
+        }
+      }
+    }
+    if (curSec) sections[curSec].push(raw);
+    else metaLines.push(raw);
+  }
+  const findByLabel = (val, arr, labels) => {
+    const v = val.trim().toLowerCase();
+    return arr.find(k => k.toLowerCase() === v || (labels && labels[k].toLowerCase() === v));
+  };
+  for (const line of metaLines) {
+    for (const part of line.split('|')) {
+      const m = part.match(/^\s*(?:[-*]\s+)?(?:\*\*|__)?([^*:_\n]+?)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.+?)\s*(?:\*\*|__)?\s*$/);
+      if (!m) continue;
+      const k = m[1].trim().toLowerCase();
+      const v = m[2].replace(/\*\*|__/g, '').trim();
+      if (!v || v === '-' || v === '–') continue;
+      if (k === 'scope') {
+        const [a, ...rest] = v.split('/').map(s => s.trim());
+        const app = findByLabel(a, APP_TAGS);
+        if (app) res.app_tag = app;
+        if (rest.length) res.area = rest.join(' / ');
+      } else if (k === 'app' || k === 'app_tag') {
+        const app = findByLabel(v, APP_TAGS);
+        if (app) res.app_tag = app;
+      } else if (k === 'bereich' || k === 'area') {
+        res.area = v;
+      } else if (k === 'priorität' || k === 'priority' || k === 'prio') {
+        const p = findByLabel(v, PRIOS, PR_LABEL);
+        if (p) res.priority = p;
+      } else if (k === 'status') {
+        const st = findByLabel(v, STATUSES, ST_LABEL);
+        if (st) res.status = st;
+      } else if (k === 'hauptticket' || k === 'hauptticket-id' || k === 'parent' || k === 'parent_id') {
+        res.parent_id = v.toUpperCase();
+      } else if (k === 'abhängig von' || k === 'voraussetzungen' || k === 'depends_on' || k === 'depends on') {
+        res.depends_on = v.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      }
+    }
+  }
+  const cleanText = arr => {
+    const t = arr.join('\n').replace(/^\n+|\n+$/g, '');
+    return t === '-' || t === '–' ? '' : t;
+  };
+  if (sections.description) res.description = cleanText(sections.description);
+  if (sections.handover_spec) res.handover_spec = cleanText(sections.handover_spec);
+  if (sections.completion_note) res.completion_note = cleanText(sections.completion_note);
+  if (sections.acceptance_criteria) {
+    res.acceptance_criteria = sections.acceptance_criteria
+      .map(l => l.trim().replace(/^(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/, '').trim())
+      .filter(l => l && l !== '-' && !/^\(keine definiert\)$/i.test(l));
+  }
+  return res;
+}
 function exportJson() { return JSON.stringify({ app: 'forge', exported_at: nowIso(), items: live() }, null, 2); }
 
 /* ---------- UI Helfer ---------- */
@@ -376,7 +466,7 @@ function openTicket(id) {
     (it.depends_on || []).length ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Voraussetzungen</div><div class="flex flex-wrap gap-1">${it.depends_on.map(d => chip(d, '🔒 ')).join('')}</div></div>` : ''
   ].filter(Boolean).join('');
 
-  const dot = has => has ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 ml-1.5"></span>' : '';
+  const dot = (key, has, cls = 'bg-amber-400') => `<span data-dot="${key}" class="inline-block w-1.5 h-1.5 rounded-full ${cls} ml-1.5 ${has ? '' : 'hidden'}"></span>`;
   const acCount = it.acceptance_criteria.length;
   const tabBtn = (key, label, badge = '') => `<button type="button" data-tab="${key}" class="t-tab px-3 py-2 text-sm whitespace-nowrap border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 flex items-center">${label}${badge}</button>`;
 
@@ -395,10 +485,10 @@ function openTicket(id) {
     <div class="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
       <div class="flex-1 min-h-0 flex flex-col p-4 sm:p-5 md:overflow-hidden">
         <div class="flex gap-1 border-b border-border mb-3 overflow-x-auto shrink-0">
-          ${tabBtn('desc', 'Beschreibung', dot(!!it.description.trim()))}
+          ${tabBtn('desc', 'Beschreibung', dot('desc', !!it.description.trim()))}
           ${tabBtn('ac', 'Akzeptanzkriterien', `<span class="ml-1.5 text-xs px-1.5 py-0.2 rounded bg-bg border border-border text-zinc-300 ${acCount ? '' : 'hidden'}">${acCount}</span>`)}
-          ${tabBtn('spec', 'Handover-Spec', dot(!!it.handover_spec.trim()))}
-          ${tabBtn('note', 'Umsetzungsnotiz', it.completion_note.trim() ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 ml-1.5"></span>' : '')}
+          ${tabBtn('spec', 'Handover-Spec', dot('spec', !!it.handover_spec.trim()))}
+          ${tabBtn('note', 'Umsetzungsnotiz', dot('note', !!it.completion_note.trim(), 'bg-emerald-400'))}
         </div>
 
         <div data-panel="desc" class="t-panel flex-1 min-h-0 flex flex-col">
@@ -456,6 +546,7 @@ function openTicket(id) {
         <button class="bg-amber-500 text-black font-medium rounded px-3.5 py-1.5 text-sm">Speichern</button>
         ${isNew ? '' : '<button type="button" id="tPrompt" class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover">Antigravity-Prompt kopieren</button>'}
         <button type="button" id="tCopyMd" class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover">Markdown kopieren</button>
+        <button type="button" id="tPasteMd" class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover">Markdown einfügen</button>
       </div>
       ${isNew ? '' : '<button type="button" id="tDel" class="text-red-400 hover:text-red-300 px-2 py-1 text-sm">Löschen</button>'}
     </div>
@@ -543,9 +634,72 @@ function openTicket(id) {
     attachSmartPaste(area);
     btn.onclick = () => { previewOn = !previewOn; sync(); };
     sync();
+    return sync;
   };
-  bindMdEditor($('#ticketBody').querySelector('textarea[name="handover_spec"]'), $('#specPreview'), $('#specModeBtn'), false);
-  bindMdEditor($('#ticketBody').querySelector('textarea[name="completion_note"]'), $('#notePreview'), $('#noteModeBtn'), !!it.completion_note.trim());
+  const specSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="handover_spec"]'), $('#specPreview'), $('#specModeBtn'), false);
+  const noteSync = bindMdEditor($('#ticketBody').querySelector('textarea[name="completion_note"]'), $('#notePreview'), $('#noteModeBtn'), !!it.completion_note.trim());
+
+  const syncTabDots = () => {
+    const form = $('#tForm');
+    const setDot = (k, val) => { const el = form.querySelector(`[data-dot="${k}"]`); if (el) el.classList.toggle('hidden', !val.trim()); };
+    setDot('desc', form.elements.description.value);
+    setDot('spec', form.elements.handover_spec.value);
+    setDot('note', form.elements.completion_note.value);
+  };
+  ['description', 'handover_spec', 'completion_note'].forEach(n => {
+    $('#tForm').elements[n].addEventListener('input', syncTabDots);
+  });
+
+  const applyTicketMarkdown = md => {
+    const p = parseTicketMarkdown(md);
+    if (!Object.keys(p).length) return false;
+    const form = $('#tForm');
+    if (p.title !== undefined) form.elements.title.value = p.title;
+    if (p.app_tag !== undefined) form.elements.app_tag.value = p.app_tag;
+    if (p.area !== undefined) form.elements.area.value = p.area;
+    if (p.priority !== undefined) form.elements.priority.value = p.priority;
+    if (p.status !== undefined) form.elements.status.value = p.status;
+    if (p.parent_id !== undefined) form.elements.parent_id.value = p.parent_id;
+    if (p.depends_on !== undefined) form.elements.depends_on.value = p.depends_on.join(', ');
+    if (p.description !== undefined) form.elements.description.value = p.description;
+    if (p.handover_spec !== undefined) { form.elements.handover_spec.value = p.handover_spec; specSync(); }
+    if (p.completion_note !== undefined) { form.elements.completion_note.value = p.completion_note; noteSync(); }
+    if (p.acceptance_criteria !== undefined) {
+      acItems = [...p.acceptance_criteria];
+      syncAcArea();
+      renderAcList();
+    }
+    syncTabDots();
+    return true;
+  };
+
+  const openMdPasteDialog = () => {
+    $('#mdPasteBody').innerHTML = `<div class="flex justify-between items-center"><b>Markdown einfügen</b><button type="button" data-close="dlgMdPaste">✕</button></div>
+      <div class="flex items-center justify-between gap-2 text-xs text-zinc-400">
+        <span>Ticket-Markdown hier einfügen oder <code>.md</code>-Datei wählen:</span>
+        <label class="border border-border rounded px-2.5 py-1 text-zinc-200 cursor-pointer hover:bg-cardHover shrink-0">.md-Datei wählen<input id="mdPasteFile" type="file" accept=".md,text/markdown,text/plain" class="hidden"></label>
+      </div>
+      <textarea id="mdPasteText" rows="12" placeholder="# BL-22: Titel&#10;&#10;**Scope:** Forge / Bereich&#10;**Priorität:** Mittel | **Status:** Offen&#10;&#10;## Beschreibung&#10;…" class="w-full bg-bg border border-border rounded p-2.5 text-xs font-mono"></textarea>
+      <div class="flex justify-end gap-2">
+        <button type="button" data-close="dlgMdPaste" class="border border-border rounded px-3 py-1 text-sm">Abbrechen</button>
+        <button type="button" id="mdPasteApply" class="bg-amber-500 text-black font-medium rounded px-3 py-1 text-sm">Übernehmen</button>
+      </div>`;
+    $('#dlgMdPaste').showModal();
+    const ta = $('#mdPasteText');
+    ta.focus();
+    $('#mdPasteFile').onchange = async e => {
+      const f = e.target.files[0];
+      if (f) ta.value = await f.text();
+    };
+    $('#mdPasteApply').onclick = () => {
+      if (applyTicketMarkdown(ta.value)) {
+        $('#dlgMdPaste').close();
+        toast('Markdown eingefügt');
+      } else {
+        toast('Kein gültiges Ticket-Markdown erkannt');
+      }
+    };
+  };
 
   $('#ticketBody').querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => openTicket(b.dataset.jump); });
   const currentTicketData = () => {
@@ -564,6 +718,16 @@ function openTicket(id) {
     };
   };
   $('#tCopyMd').onclick = () => copyText(buildTicketMarkdown(currentTicketData(), { includeNote: true }), 'Markdown kopiert');
+  $('#tPasteMd').onclick = async () => {
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (txt && txt.trim() && applyTicketMarkdown(txt)) {
+        toast('Markdown eingefügt');
+        return;
+      }
+    } catch (e) {}
+    openMdPasteDialog();
+  };
   if (!isNew) {
     $('#tPrompt').onclick = () => copyText(buildPrompt(currentTicketData()), 'Prompt kopiert');
     $('#tDel').onclick = () => {
