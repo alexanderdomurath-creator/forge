@@ -166,7 +166,7 @@ function parseTicketMarkdown(md) {
   let curSec = null;
   const sections = {};
   const secKey = h => {
-    const k = h.trim().toLowerCase();
+    const k = h.trim().replace(/\s*\([^)]*\)\s*$/, '').toLowerCase();
     if (/^(beschreibung|description)$/.test(k)) return 'description';
     if (/^(akzeptanzkriterien|acceptance\s*criteria)$/.test(k)) return 'acceptance_criteria';
     if (/^(handover-?spezifikation|handover-?spec|spezifikation|spec)$/.test(k)) return 'handover_spec';
@@ -201,8 +201,18 @@ function parseTicketMarkdown(md) {
     else metaLines.push(raw);
   }
   const findByLabel = (val, arr, labels) => {
-    const v = val.trim().toLowerCase();
+    const v = val.trim().replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
     return arr.find(k => k.toLowerCase() === v || (labels && labels[k].toLowerCase() === v));
+  };
+  const mapStatus = val => {
+    const direct = findByLabel(val, STATUSES, ST_LABEL);
+    if (direct) return direct;
+    const v = val.trim().replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+    if (/^(umgesetzt|fertig|abgeschlossen|erledigt|done)$/.test(v)) return 'DONE';
+    if (/^(in\s*arbeit|in_progress|wip)$/.test(v)) return 'IN_PROGRESS';
+    if (/^(review|prüfung)$/.test(v)) return 'REVIEW';
+    if (/^(offen|open|todo)$/.test(v)) return 'OPEN';
+    return null;
   };
   for (const line of metaLines) {
     for (const part of line.split('|')) {
@@ -225,7 +235,7 @@ function parseTicketMarkdown(md) {
         const p = findByLabel(v, PRIOS, PR_LABEL);
         if (p) res.priority = p;
       } else if (k === 'status') {
-        const st = findByLabel(v, STATUSES, ST_LABEL);
+        const st = mapStatus(v);
         if (st) res.status = st;
       } else if (k === 'hauptticket' || k === 'hauptticket-id' || k === 'parent' || k === 'parent_id') {
         res.parent_id = v.toUpperCase();
@@ -235,7 +245,7 @@ function parseTicketMarkdown(md) {
     }
   }
   const cleanText = arr => {
-    const t = arr.join('\n').replace(/^\n+|\n+$/g, '');
+    const t = arr.join('\n').replace(/^\n+|\n+$/g, '').replace(/\n+---+\s*$/, '').trim();
     return t === '-' || t === '–' ? '' : t;
   };
   if (sections.description) res.description = cleanText(sections.description);
