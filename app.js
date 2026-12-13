@@ -255,7 +255,7 @@ function openTicket(id) {
       <div class="flex-1 min-h-0 flex flex-col p-4 sm:p-5 md:overflow-hidden">
         <div class="flex gap-1 border-b border-border mb-3 overflow-x-auto shrink-0">
           ${tabBtn('desc', 'Beschreibung', dot(!!it.description.trim()))}
-          ${tabBtn('ac', 'Akzeptanzkriterien', acCount ? `<span class="ml-1.5 text-xs px-1.5 py-0.2 rounded bg-bg border border-border text-zinc-300">${acCount}</span>` : '')}
+          ${tabBtn('ac', 'Akzeptanzkriterien', `<span class="ml-1.5 text-xs px-1.5 py-0.2 rounded bg-bg border border-border text-zinc-300 ${acCount ? '' : 'hidden'}">${acCount}</span>`)}
           ${tabBtn('spec', 'Handover-Spec', dot(!!it.handover_spec.trim()))}
           ${tabBtn('note', 'Umsetzungsnotiz', it.completion_note.trim() ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 ml-1.5"></span>' : '')}
         </div>
@@ -264,8 +264,18 @@ function openTicket(id) {
           <textarea name="description" placeholder="Beschreibung des Tickets…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 text-sm leading-relaxed resize-none">${esc(it.description)}</textarea>
         </div>
         <div data-panel="ac" class="t-panel hidden flex-1 min-h-0 flex flex-col">
-          <p class="text-xs text-zinc-400 mb-1.5 shrink-0">Ein Akzeptanzkriterium pro Zeile.</p>
-          <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
+          <div class="flex items-center justify-between mb-2 shrink-0">
+            <span class="text-xs text-zinc-400">Kriterienliste</span>
+            <button type="button" id="acModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Rohtext</button>
+          </div>
+          <div id="acListWrap" class="flex-1 min-h-0 flex flex-col">
+            <ul id="acList" class="flex-1 min-h-[12rem] md:min-h-0 overflow-y-auto space-y-1.5 pr-0.5"></ul>
+            <div class="mt-2 flex gap-2 shrink-0">
+              <input id="acNewInput" type="text" placeholder="Neues Kriterium hinzufügen…" class="flex-1 bg-bg border border-border rounded px-3 py-1.5 text-sm">
+              <button type="button" id="acAddBtn" class="px-3 py-1.5 rounded border border-border text-sm text-amber-300 hover:bg-cardHover shrink-0">＋</button>
+            </div>
+          </div>
+          <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="hidden w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
         </div>
         <div data-panel="spec" class="t-panel hidden flex-1 min-h-0 flex flex-col">
           <div class="flex items-center justify-between mb-1.5 shrink-0">
@@ -305,6 +315,60 @@ function openTicket(id) {
   </form>`;
   $('#dlgTicket').showModal();
 
+  const acArea = $('#ticketBody').querySelector('textarea[name="ac"]');
+  const acList = $('#acList');
+  const acListWrap = $('#acListWrap');
+  const acNewInput = $('#acNewInput');
+  const acModeBtn = $('#acModeBtn');
+  let acRawMode = false;
+  let acItems = [...it.acceptance_criteria];
+
+  const syncAcArea = () => {
+    acArea.value = acItems.map(s => s.trim()).filter(Boolean).join('\n');
+    const badge = $('#ticketBody').querySelector('[data-tab="ac"] span');
+    const n = acItems.filter(s => s.trim()).length;
+    if (badge) { badge.textContent = n; badge.classList.toggle('hidden', !n); }
+  };
+  const autoSize = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
+  const renderAcList = () => {
+    acList.innerHTML = acItems.length
+      ? acItems.map((val, idx) => `<li class="flex items-start gap-2 bg-bg border border-border rounded px-2.5 py-2">
+          <span class="text-xs font-mono text-amber-400 pt-1 w-5 shrink-0">${idx + 1}.</span>
+          <textarea data-ac-idx="${idx}" rows="1" class="flex-1 bg-transparent text-sm leading-relaxed resize-none focus:outline-none overflow-hidden">${esc(val)}</textarea>
+          <button type="button" data-ac-del="${idx}" class="text-zinc-500 hover:text-red-400 px-1 pt-0.5 text-xs shrink-0" title="Entfernen">✕</button>
+        </li>`).join('')
+      : '<li class="text-sm text-zinc-500 italic px-2 py-4">Noch keine Akzeptanzkriterien hinterlegt.</li>';
+    acList.querySelectorAll('textarea[data-ac-idx]').forEach(t => {
+      autoSize(t);
+      t.oninput = () => { acItems[+t.dataset.acIdx] = t.value.replace(/\r?\n/g, ' '); autoSize(t); syncAcArea(); };
+    });
+    acList.querySelectorAll('[data-ac-del]').forEach(b => {
+      b.onclick = () => { acItems.splice(+b.dataset.acDel, 1); syncAcArea(); renderAcList(); };
+    });
+  };
+  const addAcItem = () => {
+    const v = acNewInput.value.trim();
+    if (!v) return;
+    acItems.push(v);
+    acNewInput.value = '';
+    syncAcArea();
+    renderAcList();
+    acList.scrollTop = acList.scrollHeight;
+  };
+  $('#acAddBtn').onclick = addAcItem;
+  acNewInput.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addAcItem(); } };
+  acModeBtn.onclick = () => {
+    acRawMode = !acRawMode;
+    if (!acRawMode) {
+      acItems = acArea.value.split('\n').map(s => s.trim()).filter(Boolean);
+      renderAcList();
+    }
+    acListWrap.classList.toggle('hidden', acRawMode);
+    acArea.classList.toggle('hidden', !acRawMode);
+    acModeBtn.textContent = acRawMode ? 'Liste' : 'Rohtext';
+  };
+  renderAcList();
+
   const switchTab = key => {
     $('#ticketBody').querySelectorAll('.t-tab').forEach(b => {
       const on = b.dataset.tab === key;
@@ -316,6 +380,7 @@ function openTicket(id) {
     $('#ticketBody').querySelectorAll('.t-panel').forEach(p => {
       p.classList.toggle('hidden', p.dataset.panel !== key);
     });
+    if (key === 'ac' && !acRawMode) acList.querySelectorAll('textarea[data-ac-idx]').forEach(autoSize);
   };
   $('#ticketBody').querySelectorAll('.t-tab').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
   switchTab('desc');
