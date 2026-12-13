@@ -1,4 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
+const APP_VERSION = 'v20261213-001';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -1494,6 +1495,125 @@ matchMedia('(max-width:767px)').addEventListener('change', render);
   }, { passive: true });
 })();
 
+/* ---------- App-Version & Update-Check ---------- */
+let appVersionStatus = 'checking'; // 'checking' | 'current' | 'outdated' | 'offline'
+let appRemoteVersion = '';
+let appVersionLastCheckMs = 0;
+
+function getShortAppVersion(v) {
+  const m = String(v || '').match(/-(\d+)$/);
+  return m ? `v${m[1]}` : String(v || '');
+}
+
+function updateHeaderVersionUi() {
+  const btn = $('#headerVersionBtn');
+  const dot = $('#headerVersionDot');
+  const lbl = $('#headerVersionLabel');
+  if (!btn || !dot || !lbl) return;
+  const shortV = getShortAppVersion(APP_VERSION);
+
+  if (appVersionStatus === 'current') {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400/85';
+    lbl.textContent = shortV;
+    btn.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono text-zinc-500 hover:text-zinc-300 hover:bg-card/80 transition shrink-0';
+    btn.title = `Aktuellste Version geladen (${APP_VERSION}) — Tippen zum Prüfen`;
+  } else if (appVersionStatus === 'outdated') {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+    lbl.textContent = 'Update';
+    btn.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/35 hover:bg-amber-500/25 transition shrink-0';
+    btn.title = `Neue Version verfügbar (${appRemoteVersion || 'neu'}) — Tippen zum Aktualisieren`;
+  } else if (appVersionStatus === 'offline') {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-zinc-600';
+    lbl.textContent = shortV;
+    btn.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono text-zinc-600 hover:text-zinc-400 transition shrink-0';
+    btn.title = `Offline / nicht prüfbar (${APP_VERSION}) — Tippen zum Prüfen`;
+  } else {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-zinc-500 animate-pulse';
+    lbl.textContent = shortV;
+    btn.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono text-zinc-500 transition shrink-0';
+    btn.title = `Prüfe Version (${APP_VERSION})…`;
+  }
+}
+
+async function checkAppVersion(manual = false) {
+  if (!manual && Date.now() - appVersionLastCheckMs < 60000 && appVersionStatus !== 'checking') return;
+  appVersionLastCheckMs = Date.now();
+  if (manual) {
+    appVersionStatus = 'checking';
+    updateHeaderVersionUi();
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    appVersionStatus = 'offline';
+    updateHeaderVersionUi();
+    if (manual) toast('Offline – Version konnte nicht geprüft werden');
+    return;
+  }
+  if (location.protocol === 'file:') {
+    appVersionStatus = 'current';
+    updateHeaderVersionUi();
+    if (manual) toast(`✓ Lokale Version (${APP_VERSION})`);
+    return;
+  }
+  try {
+    const res = await fetch(`./sw.js?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    const m = text.match(/SHELL_CACHE\s*=\s*['"]forge-shell-([^'"]+)['"]/);
+    if (!m) throw new Error('Version nicht lesbar');
+    appRemoteVersion = m[1];
+    appVersionStatus = (appRemoteVersion === APP_VERSION) ? 'current' : 'outdated';
+    updateHeaderVersionUi();
+    if (manual) {
+      toast(appVersionStatus === 'current'
+        ? `✓ Aktuellste Version (${APP_VERSION})`
+        : `Neue Version verfügbar (${appRemoteVersion})`);
+    }
+  } catch (e) {
+    appVersionStatus = 'offline';
+    updateHeaderVersionUi();
+    if (manual) toast('Versionsprüfung fehlgeschlagen');
+  }
+}
+
+async function applyAppUpdate() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update().catch(() => {});
+    }
+  } catch (e) {}
+  window.location.reload();
+}
+
+function openUpdateDialog() {
+  const dlg = $('#dlgUpdate');
+  const body = $('#updateBody');
+  if (!dlg || !body) return applyAppUpdate();
+  body.innerHTML = `<div class="flex items-center justify-between">
+    <b class="text-base text-amber-400">↻ App aktualisieren?</b>
+    <button type="button" data-close="dlgUpdate" class="text-zinc-400 hover:text-zinc-100">✕</button>
+  </div>
+  <p class="text-sm text-zinc-300">Es ist eine neuere Version von Forge verfügbar.</p>
+  <div class="bg-bg border border-border rounded p-2.5 text-xs font-mono space-y-1">
+    <div class="flex justify-between gap-2"><span class="text-zinc-500">Aktuell geladen:</span><span>${esc(APP_VERSION)}</span></div>
+    <div class="flex justify-between gap-2"><span class="text-zinc-500">Verfügbar:</span><span class="text-amber-300">${esc(appRemoteVersion || 'neu')}</span></div>
+  </div>
+  <div class="flex justify-end gap-2 pt-1">
+    <button type="button" data-close="dlgUpdate" class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover">Später</button>
+    <button type="button" id="btnConfirmUpdate" class="bg-amber-500 text-black font-medium rounded px-3 py-1.5 text-sm hover:bg-amber-400">Jetzt neu laden</button>
+  </div>`;
+  $('#btnConfirmUpdate').onclick = () => { dlg.close(); applyAppUpdate(); };
+  dlg.showModal();
+}
+
+function onHeaderVersionClick(forceCheck = false) {
+  if (appVersionStatus === 'outdated' && !forceCheck) {
+    openUpdateDialog();
+    return;
+  }
+  checkAppVersion(true);
+}
+
 /* ---------- Init ---------- */
 window.addEventListener('storage', e => {
   if (e.key !== LS_KEY) return;
@@ -1505,3 +1625,35 @@ render();
 if (state.settings.sbUrl && state.settings.sbKey) {
   sbPull().catch(err => console.warn('Initialer Supabase-Pull fehlgeschlagen:', err));
 }
+
+(() => {
+  const btn = $('#headerVersionBtn');
+  if (btn) btn.onclick = () => onHeaderVersionClick();
+  updateHeaderVersionUi();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      if (reg && reg.waiting) {
+        appVersionStatus = 'outdated';
+        updateHeaderVersionUi();
+      }
+      if (reg) {
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              appVersionStatus = 'outdated';
+              updateHeaderVersionUi();
+            }
+          });
+        });
+      }
+    }).catch(() => {});
+  }
+  setTimeout(() => checkAppVersion(false), 1200);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkAppVersion(false);
+  });
+  window.addEventListener('focus', () => checkAppVersion(false));
+  window.addEventListener('online', () => checkAppVersion(false));
+})();
