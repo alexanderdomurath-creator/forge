@@ -10,6 +10,12 @@ const DEFAULT_SETTINGS = {
   geminiModel: 'gemini-2.5-flash'
 };
 const APP_TAGS = ['ember', 'Stash', 'Forge', 'Shared'];
+const APP_STYLE = {
+  ember: { badge: 'bg-orange-950/70 text-orange-300 border-orange-800/60', pill: 'bg-orange-500 text-black border-orange-500' },
+  Stash: { badge: 'bg-emerald-950/70 text-emerald-300 border-emerald-800/60', pill: 'bg-emerald-500 text-black border-emerald-500' },
+  Forge: { badge: 'bg-amber-950/70 text-amber-300 border-amber-800/60', pill: 'bg-amber-500 text-black border-amber-500' },
+  Shared: { badge: 'bg-sky-950/70 text-sky-300 border-sky-800/60', pill: 'bg-sky-500 text-black border-sky-500' }
+};
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'REVIEW', 'DONE'];
 const PRIOS = ['HIGH', 'MEDIUM', 'LOW'];
 const ST_LABEL = { OPEN: 'Offen', IN_PROGRESS: 'In Arbeit', REVIEW: 'Review', DONE: 'Erledigt' };
@@ -32,6 +38,10 @@ function coerceItem(i) {
     const a = i.apps.map(x => APP_TAGS.find(t => t.toLowerCase() === String(x).toLowerCase())).filter(Boolean);
     i.app_tag = a.length === 1 ? a[0] : 'Shared';
     if (i.apps.length > 1) i.description = '[Apps: ' + i.apps.join(', ') + ']\n' + (i.description || '');
+  }
+  if (typeof i.app_tag === 'string') {
+    const matchedApp = APP_TAGS.find(t => t.toLowerCase() === i.app_tag.trim().toLowerCase());
+    if (matchedApp) i.app_tag = matchedApp;
   }
   if (typeof i.status === 'string') i.status = i.status.toUpperCase().replace(/[\s-]+/g, '_');
   if (typeof i.priority === 'string') i.priority = i.priority.toUpperCase();
@@ -270,10 +280,17 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove
 async function copyText(txt, msg) { try { await navigator.clipboard.writeText(txt); toast(msg || 'Kopiert'); } catch (e) { prompt('Kopieren:', txt); } }
 function download(name, txt) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 
-function filtered() {
+function appBadge(tag) {
+  const st = (APP_STYLE[tag] || APP_STYLE.Shared).badge;
+  return `<span class="px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${esc(tag)}</span>`;
+}
+function filteredBase() {
   const q = ui.q.toLowerCase();
-  return live().filter(i => (ui.app === 'Alle' || i.app_tag === ui.app) && (!ui.prio || i.priority === ui.prio) &&
-    (!q || (i.id + ' ' + i.title + ' ' + i.description + ' ' + i.area).toLowerCase().includes(q)))
+  return live().filter(i => (!ui.prio || i.priority === ui.prio) &&
+    (!q || (i.id + ' ' + i.title + ' ' + i.description + ' ' + i.area).toLowerCase().includes(q)));
+}
+function filtered() {
+  return filteredBase().filter(i => ui.app === 'Alle' || i.app_tag === ui.app)
     .sort((a, b) => PRIOS.indexOf(a.priority) - PRIOS.indexOf(b.priority) || b.updated_at.localeCompare(a.updated_at));
 }
 function card(i) {
@@ -288,7 +305,14 @@ function card(i) {
   ].filter(Boolean).join(' ');
 
   return `<div class="bg-card hover:bg-cardHover border border-border rounded p-2 text-sm cursor-pointer" draggable="true" data-id="${esc(i.id)}">
-    <div class="flex justify-between text-xs"><span class="text-zinc-500">${esc(i.id)} · ${esc(i.app_tag)}${i.area ? ' · ' + esc(i.area) : ''}</span><span class="${PR_COLOR[i.priority]}">${PR_LABEL[i.priority]}</span></div>
+    <div class="flex justify-between items-center gap-1.5 text-xs">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-zinc-500 font-mono shrink-0">${esc(i.id)}</span>
+        ${appBadge(i.app_tag)}
+        ${i.area ? `<span class="text-zinc-500 truncate">${esc(i.area)}</span>` : ''}
+      </div>
+      <span class="${PR_COLOR[i.priority]} shrink-0">${PR_LABEL[i.priority]}</span>
+    </div>
     <div class="font-medium my-1">${esc(i.title)}</div>
     ${badges ? `<div class="flex flex-wrap gap-1 text-[11px] mb-1.5">${badges}</div>` : ''}
     <div class="flex justify-end gap-1">
@@ -297,7 +321,15 @@ function card(i) {
     </div></div>`;
 }
 function render() {
-  $('#pills').innerHTML = ['Alle', 'ember', 'Stash', 'Forge'].map(p => `<button data-app="${p}" class="px-3 py-1 rounded-full text-xs border ${ui.app === p ? 'bg-amber-500 text-black border-amber-500' : 'border-border bg-card'}">${p}</button>`).join('');
+  const baseItems = filteredBase();
+  const counts = { Alle: baseItems.length };
+  APP_TAGS.forEach(t => { counts[t] = 0; });
+  baseItems.forEach(i => { counts[i.app_tag] = (counts[i.app_tag] || 0) + 1; });
+  $('#pills').innerHTML = ['Alle', ...APP_TAGS].map(p => {
+    const active = ui.app === p;
+    const activeCls = p === 'Alle' ? 'bg-amber-500 text-black border-amber-500' : (APP_STYLE[p] || APP_STYLE.Shared).pill;
+    return `<button data-app="${p}" class="px-3 py-1 rounded-full text-xs border whitespace-nowrap ${active ? activeCls + ' font-medium' : 'border-border bg-card text-zinc-300 hover:bg-cardHover'}">${p} <span class="opacity-70">(${counts[p] || 0})</span></button>`;
+  }).join('');
   $('#viewToggle').textContent = ui.view === 'board' ? 'Liste' : 'Board';
   const dot = c => `<span class="inline-block w-2 h-2 rounded-full ${c}"></span>`;
   const col = { off: 'bg-zinc-600', ok: 'bg-emerald-500', busy: 'bg-amber-400', err: 'bg-red-500' };
@@ -490,6 +522,7 @@ function openTicket(id, initialMd = '') {
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <b class="text-amber-400 font-mono text-sm">${esc(it.id)}</b>
+          <span id="tAppBadge">${appBadge(it.app_tag)}</span>
           ${isNew ? '<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-400">Neues Ticket</span>' : `<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-300">${esc(ST_LABEL[it.status] || it.status)}</span>`}
         </div>
         <button type="button" data-close="dlgTicket" class="text-zinc-400 hover:text-zinc-100 px-1.5 py-0.5">✕</button>
@@ -702,13 +735,15 @@ function openTicket(id, initialMd = '') {
   ['description', 'handover_spec', 'completion_note'].forEach(n => {
     $('#tForm').elements[n].addEventListener('input', syncTabDots);
   });
+  const syncAppBadge = () => { const b = $('#tAppBadge'); if (b) b.innerHTML = appBadge($('#tForm').elements.app_tag.value); };
+  $('#tForm').elements.app_tag.addEventListener('change', syncAppBadge);
 
   const applyTicketMarkdown = md => {
     const p = parseTicketMarkdown(md);
     if (!Object.keys(p).length) return false;
     const form = $('#tForm');
     if (p.title !== undefined) form.elements.title.value = p.title;
-    if (p.app_tag !== undefined) form.elements.app_tag.value = p.app_tag;
+    if (p.app_tag !== undefined) { form.elements.app_tag.value = p.app_tag; syncAppBadge(); }
     if (p.area !== undefined) form.elements.area.value = p.area;
     if (p.priority !== undefined) form.elements.priority.value = p.priority;
     if (p.status !== undefined) form.elements.status.value = p.status;
@@ -1013,7 +1048,8 @@ document.addEventListener('click', e => {
   const t = e.target;
   if (!(t instanceof Element)) return;
   if (t.dataset.close) return $('#' + t.dataset.close).close();
-  if (t.dataset.app) { ui.app = t.dataset.app; return render(); }
+  const appBtn = t.closest('[data-app]');
+  if (appBtn) { ui.app = appBtn.dataset.app; return render(); }
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return render(); }
   const c = t.closest('[data-id]'); if (!c || !c.closest('#main')) return;
   if (t.dataset.mv) { const it = state.items.find(i => i.id === c.dataset.id); if (!it) return; const n = STATUSES[STATUSES.indexOf(it.status) + +t.dataset.mv]; if (n) updateStatus({ id: it.id, status: n }); return; }
