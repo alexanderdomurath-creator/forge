@@ -1,7 +1,23 @@
 /* Forge – Google Drive Smart Sync (GIS + Drive REST v3, Scope drive.file) */
 const DRIVE_FILE_NAME = 'forge-backlog.json';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-let driveToken = null, driveTokenExp = 0, driveTokenClient = null, driveTimer = null;
+const DRIVE_TOK_KEY = 'forge_drive_token';
+const DRIVE_EXP_KEY = 'forge_drive_token_exp';
+let driveToken = localStorage.getItem(DRIVE_TOK_KEY) || null;
+let driveTokenExp = Number(localStorage.getItem(DRIVE_EXP_KEY)) || 0;
+let driveTokenClient = null, driveTimer = null;
+
+function setDriveToken(tok, expiresInSec) {
+  driveToken = tok || null;
+  driveTokenExp = tok ? Date.now() + (expiresInSec || 3600) * 1000 : 0;
+  if (driveToken) {
+    localStorage.setItem(DRIVE_TOK_KEY, driveToken);
+    localStorage.setItem(DRIVE_EXP_KEY, String(driveTokenExp));
+  } else {
+    localStorage.removeItem(DRIVE_TOK_KEY);
+    localStorage.removeItem(DRIVE_EXP_KEY);
+  }
+}
 
 function driveGetToken(interactive) {
   return new Promise((resolve, reject) => {
@@ -13,7 +29,7 @@ function driveGetToken(interactive) {
       client_id: cid, scope: DRIVE_SCOPE,
       callback: r => {
         if (r.error) return reject(new Error(r.error));
-        driveToken = r.access_token; driveTokenExp = Date.now() + (r.expires_in || 3600) * 1000;
+        setDriveToken(r.access_token, r.expires_in);
         resolve(driveToken);
       },
       error_callback: e => reject(new Error(e.type || 'Anmeldung abgebrochen'))
@@ -24,6 +40,7 @@ function driveGetToken(interactive) {
 async function driveApi(url, opt = {}, interactive = false) {
   const tok = await driveGetToken(interactive);
   const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + tok, ...(opt.headers || {}) } });
+  if (r.status === 401) setDriveToken(null, 0);
   if (!r.ok) throw new Error('Drive ' + r.status + ': ' + (await r.text()).slice(0, 100));
   return r;
 }
@@ -66,7 +83,11 @@ async function drivePush() {
   render();
 }
 changeListeners.push(opts => {
-  if (!state.settings.driveAuto || !state.settings.driveFileId || !driveToken) return;
+  if (!state.settings.driveAuto || !state.settings.driveFileId) return;
   clearTimeout(driveTimer); driveTimer = setTimeout(drivePush, 2000);
 });
+if (state.settings.driveAuto && state.settings.driveFileId && driveToken && Date.now() < driveTokenExp - 30000) {
+  ui.drive = 'ok';
+  render();
+}
 /* Beim Start: stiller Pull ist nur mit gültigem Token möglich -> Nutzer verbindet per Button; Status zeigt das an. */
