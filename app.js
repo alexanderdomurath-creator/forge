@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261213-004';
+const APP_VERSION = 'v20261214-001';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -587,8 +587,13 @@ function card(i) {
     openBlockers.length ? `<span class="px-1.5 py-0.5 rounded bg-red-950/80 text-red-300">🔒 ${esc(openBlockers.join(', '))}</span>` : ''
   ].filter(Boolean).join(' ');
 
+  const isToday = !!i.created_at && toLocalDateStr(i.created_at) === toLocalDateStr(nowIso());
   const isSel = ui.bulk && ui.selected.has(i.id);
-  const cardBorder = isSel ? 'border-amber-500 bg-amber-950/20 ring-1 ring-amber-500/40' : 'border-border bg-card hover:bg-cardHover';
+  const cardBorder = isSel
+    ? 'border-amber-500 bg-amber-950/20 ring-1 ring-amber-500/40'
+    : isToday
+      ? 'border-amber-500/50 bg-amber-950/15 hover:bg-amber-950/25'
+      : 'border-border bg-card hover:bg-cardHover';
 
   return `<div class="${cardBorder} border rounded p-2 text-sm cursor-pointer transition-colors" draggable="${ui.bulk ? 'false' : 'true'}" data-id="${esc(i.id)}">
     <div class="flex justify-between items-center gap-1.5 text-xs">
@@ -604,7 +609,9 @@ function card(i) {
     <div class="font-medium my-1">${esc(i.title)}</div>
     ${badges ? `<div class="flex flex-wrap gap-1 text-[11px] mb-1.5">${badges}</div>` : ''}
     <div class="flex justify-between items-center gap-1 mt-1">
-      <span class="text-[11px] text-zinc-500">${esc(formatDateDe(i.created_at))}</span>
+      ${isToday
+        ? `<span class="inline-flex items-center gap-1.5 text-[11px]"><span class="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">Heute</span><span class="text-zinc-400">${esc(formatDateDe(i.created_at))}</span></span>`
+        : `<span class="text-[11px] text-zinc-500">${esc(formatDateDe(i.created_at))}</span>`}
       <div class="flex gap-1">
         ${ui.bulk
           ? `<button type="button" data-open-ticket="1" title="Ticket öffnen" class="px-2 py-0.5 text-[11px] border border-border rounded text-zinc-400 hover:text-zinc-100 hover:bg-cardHover">Öffnen</button>`
