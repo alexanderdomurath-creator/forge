@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261214-001';
+const APP_VERSION = 'v20261214-002';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -227,15 +227,81 @@ function bulkUpdateSelected({ status, priority, issue_type, app_tag, area }) {
   toast(`${targets.length} ${targets.length === 1 ? 'Ticket' : 'Tickets'} aktualisiert`);
   return targets.length;
 }
-function bulkDeleteSelected() {
+function confirmDialog({ title = 'Löschen bestätigen', message = '', items = [], confirmLabel = 'Löschen' } = {}) {
+  const dlg = $('#dlgConfirm');
+  const body = $('#confirmBody');
+  if (!dlg || !body) return Promise.resolve(confirm(message || title));
+
+  const previewItems = items.slice(0, 5);
+  const restCount = Math.max(0, items.length - previewItems.length);
+  const listHtml = previewItems.length ? `
+    <div class="bg-bg border border-border rounded-lg p-2.5 space-y-1.5 max-h-40 overflow-auto">
+      ${previewItems.map(it => `
+        <div class="flex items-center gap-2 text-xs min-w-0">
+          <span class="font-mono text-amber-400 shrink-0">${esc(it.id)}</span>
+          <span class="text-zinc-300 truncate">${esc(it.title || 'Ohne Titel')}</span>
+        </div>`).join('')}
+      ${restCount ? `<div class="text-[11px] text-zinc-500 pt-0.5">… und ${restCount} ${restCount === 1 ? 'weiteres Ticket' : 'weitere Tickets'}</div>` : ''}
+    </div>` : '';
+
+  body.innerHTML = `
+    <div class="p-4 space-y-3">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-lg bg-red-950/70 border border-red-800/60 text-red-400 flex items-center justify-center shrink-0 text-base" aria-hidden="true">🗑</div>
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-base font-semibold text-zinc-100">${esc(title)}</h3>
+            <button type="button" id="confirmCloseBtn" class="text-zinc-400 hover:text-zinc-100 px-1 rounded hover:bg-cardHover" aria-label="Schließen">✕</button>
+          </div>
+          ${message ? `<p class="text-sm text-zinc-300 leading-relaxed">${esc(message)}</p>` : ''}
+        </div>
+      </div>
+      ${listHtml}
+    </div>
+    <div class="bg-bg/60 border-t border-border px-4 py-3 flex justify-end gap-2">
+      <button type="button" id="confirmCancelBtn" class="border border-border bg-card rounded-md px-3 py-1.5 text-sm text-zinc-300 hover:bg-cardHover transition">Abbrechen</button>
+      <button type="button" id="confirmOkBtn" class="bg-red-600 hover:bg-red-500 text-white font-medium rounded-md px-3.5 py-1.5 text-sm transition">${esc(confirmLabel)}</button>
+    </div>`;
+
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = ok => {
+      if (settled) return;
+      settled = true;
+      dlg.removeEventListener('cancel', onCancel);
+      dlg.removeEventListener('click', onBackdrop);
+      if (dlg.open) dlg.close();
+      resolve(ok);
+    };
+    const onCancel = e => { e.preventDefault(); finish(false); };
+    const onBackdrop = e => { if (e.target === dlg) finish(false); };
+    dlg.addEventListener('cancel', onCancel);
+    dlg.addEventListener('click', onBackdrop);
+    $('#confirmCloseBtn').onclick = () => finish(false);
+    $('#confirmCancelBtn').onclick = () => finish(false);
+    $('#confirmOkBtn').onclick = () => finish(true);
+    dlg.showModal();
+    $('#confirmCancelBtn').focus();
+  });
+}
+async function bulkDeleteSelected() {
   const targets = live().filter(i => ui.selected.has(i.id));
   if (!targets.length) return 0;
-  if (!confirm(`${targets.length} ausgewählte ${targets.length === 1 ? 'Ticket' : 'Tickets'} wirklich löschen?`)) return 0;
+  const count = targets.length;
+  const ok = await confirmDialog({
+    title: count === 1 ? 'Ticket löschen?' : `${count} Tickets löschen?`,
+    message: count === 1
+      ? 'Das ausgewählte Ticket wird gelöscht und aus der Ansicht entfernt.'
+      : `Die ${count} ausgewählten Tickets werden gelöscht und aus der Ansicht entfernt.`,
+    items: targets,
+    confirmLabel: count === 1 ? 'Ticket löschen' : `${count} Tickets löschen`
+  });
+  if (!ok) return 0;
   const t = nowIso();
   targets.forEach(it => { it.deleted_at = t; it.updated_at = t; ui.selected.delete(it.id); });
   saveState();
-  toast(`${targets.length} ${targets.length === 1 ? 'Ticket' : 'Tickets'} gelöscht`);
-  return targets.length;
+  toast(`${count} ${count === 1 ? 'Ticket' : 'Tickets'} gelöscht`);
+  return count;
 }
 /* Merge: neuerer updated_at gewinnt. Liefert {added, updated, items} ohne State zu ändern, wenn dry=true */
 function mergeItems(remote, dry) {
@@ -1395,8 +1461,14 @@ function openTicket(id, initialMd = '') {
   };
   if (!isNew) {
     $('#tPrompt').onclick = () => copyText(buildPrompt(currentTicketData()), 'Prompt kopiert');
-    $('#tDel').onclick = () => {
-      if (!confirm('Ticket ' + it.id + ' wirklich löschen?')) return;
+    $('#tDel').onclick = async () => {
+      const ok = await confirmDialog({
+        title: `Ticket ${it.id} löschen?`,
+        message: 'Dieses Ticket wird gelöscht und aus der Ansicht entfernt.',
+        items: [it],
+        confirmLabel: 'Ticket löschen'
+      });
+      if (!ok) return;
       deleteItem(id); $('#dlgTicket').close(); toast('Gelöscht');
     };
   }
