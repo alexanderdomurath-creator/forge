@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261215-002';
+const APP_VERSION = 'v20261215-003';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -32,7 +32,7 @@ const ISSUE_TYPE_STYLE = {
 };
 
 let state = loadState();
-const ui = { app: 'Alle', q: '', prio: '', type: '', date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off', bulk: false, selected: new Set() };
+const ui = { app: 'Alle', q: '', prio: '', types: new Set(['FEATURE', 'BUG']), date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off', bulk: false, selected: new Set() };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -654,7 +654,7 @@ function filteredBase() {
   const q = ui.q.toLowerCase();
   return live().filter(i => {
     if (ui.prio && i.priority !== ui.prio) return false;
-    if (ui.type && i.issue_type !== ui.type) return false;
+    if (!ui.types.has(i.issue_type)) return false;
     if (ui.date || ui.month || ui.year) {
       const ds = toLocalDateStr(i.created_at);
       if (!ds) return false;
@@ -857,6 +857,15 @@ function render() {
   if ($('#fDate')) $('#fDate').value = ui.date;
   if ($('#fMonth')) $('#fMonth').value = ui.month;
   if ($('#fDateClear')) $('#fDateClear').classList.toggle('hidden', !(ui.date || ui.month || ui.year));
+  const fTypeEl = $('#fType');
+  if (fTypeEl) {
+    fTypeEl.innerHTML = ISSUE_TYPES.map(t => {
+      const on = ui.types.has(t);
+      const cls = on ? `${ISSUE_TYPE_STYLE[t]} font-medium` : 'bg-card border-border text-zinc-500 hover:text-zinc-300';
+      const ic = t === 'BUG' ? icon('bug', 'w-3 h-3') : t === 'EPIC' ? icon('layers', 'w-3 h-3') : '';
+      return `<button type="button" data-type-toggle="${t}" aria-pressed="${on}" class="inline-flex items-center gap-1 px-2 py-1 rounded border text-xs transition ${cls}">${ic}${ISSUE_TYPE_LABEL[t]}</button>`;
+    }).join('');
+  }
 
   const baseItems = filteredBase();
   const counts = { Alle: baseItems.length };
@@ -1779,6 +1788,8 @@ document.addEventListener('click', e => {
   if (t.dataset.close) return $('#' + t.dataset.close).close();
   const appBtn = t.closest('[data-app]');
   if (appBtn) { ui.app = appBtn.dataset.app; return render(); }
+  const typeBtn = t.closest('[data-type-toggle]');
+  if (typeBtn) { const tp = typeBtn.dataset.typeToggle; if (ui.types.has(tp)) ui.types.delete(tp); else ui.types.add(tp); return render(); }
   if (t.dataset.tab) { ui.tab = t.dataset.tab; return render(); }
   if (t.dataset.colSelect) {
     const colItems = filtered().filter(i => i.status === t.dataset.colSelect);
@@ -1803,7 +1814,6 @@ document.addEventListener('click', e => {
 $('#bulkToggle').onclick = () => toggleBulkMode();
 $('#q').oninput = e => { ui.q = e.target.value; render(); };
 $('#prio').onchange = e => { ui.prio = e.target.value; render(); };
-$('#fType').onchange = e => { ui.type = e.target.value; render(); };
 $('#fDate').onchange = e => { ui.date = e.target.value; if (ui.date) { ui.month = ''; ui.year = ''; } render(); };
 $('#fMonth').onchange = e => { ui.month = e.target.value; if (ui.month) ui.date = ''; render(); };
 $('#fYear').onchange = e => { ui.year = e.target.value; if (ui.year) ui.date = ''; render(); };
