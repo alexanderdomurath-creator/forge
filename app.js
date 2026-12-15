@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261215-004';
+const APP_VERSION = 'v20261215-005';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -1809,7 +1809,8 @@ function openSettings() {
 document.addEventListener('click', e => {
   const t = e.target;
   if (!(t instanceof Element)) return;
-  if (t.dataset.close) return $('#' + t.dataset.close).close();
+  const closeBtn = t.closest('[data-close]');
+  if (closeBtn) return $('#' + closeBtn.dataset.close)?.close();
   const appBtn = t.closest('[data-app]');
   if (appBtn) { ui.app = appBtn.dataset.app; return render(); }
   const typeBtn = t.closest('[data-type-toggle]');
@@ -1832,7 +1833,8 @@ document.addEventListener('click', e => {
     else ui.selected.add(id);
     return render();
   }
-  if (t.dataset.mv) { const it = state.items.find(i => i.id === c.dataset.id); if (!it) return; const n = STATUSES[STATUSES.indexOf(it.status) + +t.dataset.mv]; if (n) updateStatus({ id: it.id, status: n }); return; }
+  const mvBtn = t.closest('[data-mv]');
+  if (mvBtn) { const it = state.items.find(i => i.id === c.dataset.id); if (!it) return; const n = STATUSES[STATUSES.indexOf(it.status) + +mvBtn.dataset.mv]; if (n) updateStatus({ id: it.id, status: n }); return; }
   openTicket(c.dataset.id);
 });
 $('#bulkToggle').onclick = () => toggleBulkMode();
