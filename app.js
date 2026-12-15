@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261215-001';
+const APP_VERSION = 'v20261215-002';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -20,14 +20,15 @@ const APP_STYLE = {
 };
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'DONE'];
 const PRIOS = ['HIGH', 'MEDIUM', 'LOW'];
-const ISSUE_TYPES = ['FEATURE', 'BUG'];
+const ISSUE_TYPES = ['FEATURE', 'BUG', 'EPIC'];
 const ST_LABEL = { OPEN: 'Offen', IN_PROGRESS: 'In Arbeit', DONE: 'Erledigt' };
 const PR_LABEL = { HIGH: 'Hoch', MEDIUM: 'Mittel', LOW: 'Niedrig' };
 const PR_COLOR = { HIGH: 'text-red-400', MEDIUM: 'text-amber-400', LOW: 'text-zinc-400' };
-const ISSUE_TYPE_LABEL = { FEATURE: 'Feature', BUG: 'Bug' };
+const ISSUE_TYPE_LABEL = { FEATURE: 'Feature', BUG: 'Bug', EPIC: 'Epic' };
 const ISSUE_TYPE_STYLE = {
   FEATURE: 'bg-blue-950/70 text-blue-300 border-blue-800/60',
-  BUG: 'bg-rose-950/70 text-rose-300 border-rose-800/60'
+  BUG: 'bg-rose-950/70 text-rose-300 border-rose-800/60',
+  EPIC: 'bg-fuchsia-950/80 text-fuchsia-300 border-fuchsia-700/70'
 };
 
 let state = loadState();
@@ -50,7 +51,8 @@ const ICONS = {
   cornerDownRight: '<path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   mic: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/><path d="M8 22h8"/>',
-  square: '<rect x="6" y="6" width="12" height="12" rx="2"/>'
+  square: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  layers: '<path d="m12 2 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/>'
 };
 function icon(name, cls = 'w-3.5 h-3.5') {
   const d = ICONS[name];
@@ -105,7 +107,7 @@ function coerceItem(i) {
   const rawType = i.issue_type ?? i.type;
   if (typeof rawType === 'string') {
     const t = rawType.trim().toUpperCase();
-    i.issue_type = (t === 'BUG' || t === 'FEHLER' || t === 'FIX') ? 'BUG' : (t === 'FEATURE' || t === 'FEAT') ? 'FEATURE' : t;
+    i.issue_type = (t === 'BUG' || t === 'FEHLER' || t === 'FIX') ? 'BUG' : (t === 'FEATURE' || t === 'FEAT') ? 'FEATURE' : t === 'EPIC' ? 'EPIC' : t;
   }
   return i;
 }
@@ -158,26 +160,29 @@ const live = () => state.items.filter(i => !i.deleted_at);
 function geminiKey() { return localStorage.getItem('forge_gemini_key') || localStorage.getItem('fuel_and_flow_gemini_key') || ''; }
 
 /* ---------- Domain-Operationen (auch vom AI Coach genutzt) ---------- */
-function usedIdNumbers() {
+function usedIdNumbers(prefix = 'BL') {
   const used = new Set();
+  const rx = new RegExp(`^${prefix}-(\\d+)$`, 'i');
   state.items.forEach(i => {
-    const m = /^BL-(\d+)$/i.exec(String(i.id || '').trim());
+    const m = rx.exec(String(i.id || '').trim());
     if (m) used.add(+m[1]);
   });
   return used;
 }
-function nextId(used = usedIdNumbers()) {
+function nextId(used = null, prefix = 'BL') {
+  const u = used || usedIdNumbers(prefix);
   let n = 1;
-  while (used.has(n)) n++;
-  used.add(n);
-  return 'BL-' + String(n).padStart(2, '0');
+  while (u.has(n)) n++;
+  u.add(n);
+  return `${prefix}-` + String(n).padStart(2, '0');
 }
 function getOpenTasks({ app_tag, priority, status, issue_type } = {}) {
   return live().filter(i => (status ? i.status === status : i.status !== 'DONE') && (!app_tag || i.app_tag === app_tag) && (!priority || i.priority === priority) && (!issue_type || i.issue_type === issue_type))
     .map(({ id, app_tag, issue_type, area, title, status, priority }) => ({ id, app_tag, issue_type, area, title, status, priority }));
 }
 function addBacklogItem(a) {
-  const it = normalizeItem({ ...a, id: nextId(), status: STATUSES.includes(a.status) ? a.status : 'OPEN' });
+  const prefix = a && a.issue_type === 'EPIC' ? 'EP' : 'BL';
+  const it = normalizeItem({ ...a, id: nextId(null, prefix), status: STATUSES.includes(a.status) ? a.status : 'OPEN' });
   state.items.push(it); saveState(); return it;
 }
 function updateStatus({ id, status, priority, issue_type, completion_note, user_guide }) {
@@ -339,7 +344,7 @@ function mergeItems(remote, dry) {
   return { added, updated };
 }
 function isPlaceholderId(id) {
-  return !id || /^(BL-XX|NEU|<ID>)$/i.test(String(id).trim());
+  return !id || /^(BL-XX|EP-XX|NEU|<ID>)$/i.test(String(id).trim());
 }
 function importJsonItems(remote, { assignNewIds = false, dry = false } = {}) {
   const list = (Array.isArray(remote) ? remote : []).filter(r => r && typeof r === 'object');
@@ -545,7 +550,7 @@ function parseTicketMarkdown(md) {
       const h1 = raw.match(/^#\s+(.+)$/);
       if (h1 && !curSec && res.title === undefined) {
         let t = h1[1].trim().replace(/^Aufgabe\s+/i, '');
-        const idMatch = t.match(/^(BL-(?:\d+|XX)|NEU|<ID>)\s*:\s*(.+)$/i);
+        const idMatch = t.match(/^((?:BL|EP)-(?:\d+|XX)|NEU|<ID>)\s*:\s*(.+)$/i);
         res.title = idMatch ? idMatch[2].trim() : t;
         continue;
       }
@@ -642,7 +647,7 @@ function typeBadge(type) {
   const t = ISSUE_TYPES.includes(type) ? type : 'FEATURE';
   const st = ISSUE_TYPE_STYLE[t] || ISSUE_TYPE_STYLE.FEATURE;
   const label = ISSUE_TYPE_LABEL[t] || 'Feature';
-  const ic = t === 'BUG' ? icon('bug', 'w-3 h-3') : '';
+  const ic = t === 'BUG' ? icon('bug', 'w-3 h-3') : t === 'EPIC' ? icon('layers', 'w-3 h-3') : '';
   return `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${ic}${esc(label)}</span>`;
 }
 function filteredBase() {
@@ -667,12 +672,19 @@ function filtered() {
 }
 function card(i) {
   const idx = STATUSES.indexOf(i.status);
-  const byId = new Map(live().map(x => [x.id, x]));
+  const allLive = live();
+  const byId = new Map(allLive.map(x => [x.id, x]));
+  const isEpic = i.issue_type === 'EPIC' || /^EP-\d+$/i.test(i.id);
   const openBlockers = (i.depends_on || []).filter(d => { const t = byId.get(d); return t && t.status !== 'DONE'; });
-  const childCount = live().filter(c => c.parent_id === i.id).length;
+  const children = allLive.filter(c => c.parent_id === i.id);
+  const childCount = children.length;
+  const childDone = children.filter(c => c.status === 'DONE').length;
+  const parentItem = i.parent_id ? byId.get(i.parent_id) : null;
+  const parentIsEpic = parentItem && (parentItem.issue_type === 'EPIC' || /^EP-\d+$/i.test(parentItem.id));
+  const parentLabel = parentItem ? `${i.parent_id} · ${parentItem.title}` : i.parent_id;
   const badges = [
-    i.parent_id ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">${icon('cornerDownRight', 'w-3 h-3')}${esc(i.parent_id)}</span>` : '',
-    childCount ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300">${icon('box', 'w-3 h-3')}${childCount} Sub</span>` : '',
+    i.parent_id ? `<button type="button" data-jump="${esc(i.parent_id)}" title="${esc(parentLabel)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded max-w-[230px] ${parentIsEpic ? 'bg-fuchsia-950/60 text-fuchsia-300 border border-fuchsia-800/50 hover:bg-fuchsia-900/60' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}">${icon(parentIsEpic ? 'layers' : 'cornerDownRight', 'w-3 h-3')}<span class="truncate">${esc(parentLabel)}</span></button>` : '',
+    childCount ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${isEpic ? 'bg-fuchsia-950/70 text-fuchsia-300 border border-fuchsia-800/50' : 'bg-amber-950/70 text-amber-300'}">${icon(isEpic ? 'layers' : 'box', 'w-3 h-3')}${childDone}/${childCount} ${isEpic ? 'Tickets' : 'Sub'}</span>` : '',
     openBlockers.length ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-950/80 text-red-300">${icon('lock', 'w-3 h-3')}${esc(openBlockers.join(', '))}</span>` : ''
   ].filter(Boolean).join(' ');
 
@@ -680,22 +692,26 @@ function card(i) {
   const isSel = ui.bulk && ui.selected.has(i.id);
   const cardBorder = isSel
     ? 'border-amber-500 bg-amber-950/20 ring-1 ring-amber-500/40'
-    : isToday
-      ? 'border-amber-500/50 bg-amber-950/15 hover:bg-amber-950/25'
-      : 'border-border bg-card hover:bg-cardHover';
+    : isEpic
+      ? 'border-fuchsia-500/50 border-l-4 border-l-fuchsia-400 bg-fuchsia-950/15 hover:bg-fuchsia-950/25'
+      : isToday
+        ? 'border-amber-500/50 bg-amber-950/15 hover:bg-amber-950/25'
+        : 'border-border bg-card hover:bg-cardHover';
+  const progressPct = childCount ? Math.round((childDone / childCount) * 100) : 0;
 
   return `<div class="${cardBorder} border rounded p-2 text-sm cursor-pointer transition-colors" draggable="${ui.bulk ? 'false' : 'true'}" data-id="${esc(i.id)}">
     <div class="flex justify-between items-center gap-1.5 text-xs">
       <div class="flex items-center gap-1.5 min-w-0">
         ${ui.bulk ? `<input type="checkbox" ${isSel ? 'checked' : ''} aria-label="${esc(i.id)} auswählen" class="accent-amber-500 w-3.5 h-3.5 shrink-0 cursor-pointer">` : ''}
-        <span class="text-zinc-500 font-mono shrink-0">${esc(i.id)}</span>
+        <span class="${isEpic ? 'text-fuchsia-300 font-semibold' : 'text-zinc-500'} font-mono shrink-0">${esc(i.id)}</span>
         ${appBadge(i.app_tag)}
         ${typeBadge(i.issue_type)}
         ${i.area ? `<span class="text-zinc-500 truncate">${esc(i.area)}</span>` : ''}
       </div>
       <span class="${PR_COLOR[i.priority]} shrink-0">${PR_LABEL[i.priority]}</span>
     </div>
-    <div class="font-medium my-1">${esc(i.title)}</div>
+    <div class="${isEpic ? 'font-semibold text-zinc-100' : 'font-medium'} my-1">${esc(i.title)}</div>
+    ${isEpic && childCount ? `<div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-1.5" title="${childDone} von ${childCount} erledigt (${progressPct}%)"><div class="h-full ${progressPct === 100 ? 'bg-emerald-400' : 'bg-fuchsia-400'} transition-all" style="width:${progressPct}%"></div></div>` : ''}
     ${badges ? `<div class="flex flex-wrap gap-1 text-[11px] mb-1.5">${badges}</div>` : ''}
     <div class="flex justify-between items-center gap-1 mt-1">
       ${isToday
@@ -861,7 +877,23 @@ function render() {
   const mobile = matchMedia('(max-width:767px)').matches;
   if (ui.view === 'list') {
     tabs.classList.add('hidden');
-    main.innerHTML = `<div class="space-y-1">${items.map(card).join('') || '<p class="text-zinc-500">Keine Tickets.</p>'}</div>`;
+    const visIds = new Set(items.map(i => i.id));
+    const childrenOf = new Map();
+    const roots = [];
+    items.forEach(i => {
+      if (i.parent_id && visIds.has(i.parent_id)) {
+        if (!childrenOf.has(i.parent_id)) childrenOf.set(i.parent_id, []);
+        childrenOf.get(i.parent_id).push(i);
+      } else {
+        roots.push(i);
+      }
+    });
+    const renderNode = (it, depth = 0) => {
+      const kids = childrenOf.get(it.id) || [];
+      const kidsHtml = kids.length ? `<div class="ml-4 sm:ml-6 pl-2.5 border-l-2 border-fuchsia-800/40 space-y-1.5 mt-1.5">${kids.map(k => renderNode(k, depth + 1)).join('')}</div>` : '';
+      return `<div>${card(it)}${kidsHtml}</div>`;
+    };
+    main.innerHTML = `<div class="space-y-2">${roots.map(r => renderNode(r)).join('') || '<p class="text-zinc-500">Keine Tickets.</p>'}</div>`;
     renderBulkBar(items);
     return;
   }
@@ -1034,14 +1066,17 @@ function openTicket(id, initialMd = '') {
   const inp = 'w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm';
   const lbl = t => `<label class="block text-[11px] uppercase tracking-wide text-zinc-400 mb-1">${t}</label>`;
   const children = isNew ? [] : live().filter(c => c.parent_id === it.id);
+  const childDone = children.filter(c => c.status === 'DONE').length;
   const chip = (tid, prefixHtml = '') => {
     const t = live().find(x => x.id === tid);
     const done = t && t.status === 'DONE';
-    return `<button type="button" data-jump="${esc(tid)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border text-xs ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover text-left">${prefixHtml}<span>${esc(tid)}${t ? ': ' + esc(t.title) : ''}</span></button>`;
+    const stText = t ? ` (${ST_LABEL[t.status] || t.status})` : '';
+    return `<button type="button" data-jump="${esc(tid)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border text-xs ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover text-left">${prefixHtml}<span>${esc(tid)}${t ? ': ' + esc(t.title) : ''}</span><span class="text-[10px] opacity-70 no-underline">${esc(stText)}</span></button>`;
   };
+  const childPct = children.length ? Math.round((childDone / children.length) * 100) : 0;
   const linksHtml = isNew ? '' : [
-    it.parent_id ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Hauptticket</div><div class="flex flex-wrap gap-1">${chip(it.parent_id, icon('cornerDownRight', 'w-3 h-3'))}</div></div>` : '',
-    children.length ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Untertickets (${children.length})</div><div class="flex flex-wrap gap-1">${children.map(c => chip(c.id)).join('')}</div></div>` : '',
+    it.parent_id ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Hauptticket / Epic</div><div class="flex flex-wrap gap-1">${chip(it.parent_id, icon('layers', 'w-3 h-3'))}</div></div>` : '',
+    children.length ? `<div class="space-y-1.5"><div class="flex items-center justify-between text-[11px] uppercase tracking-wide text-zinc-400"><span>Untertickets (${childDone}/${children.length} erledigt)</span><span>${childPct}%</span></div><div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden"><div class="h-full ${childPct === 100 ? 'bg-emerald-400' : 'bg-fuchsia-400'}" style="width:${childPct}%"></div></div><div class="flex flex-wrap gap-1">${children.map(c => chip(c.id)).join('')}</div></div>` : '',
     (it.depends_on || []).length ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Voraussetzungen</div><div class="flex flex-wrap gap-1">${it.depends_on.map(d => chip(d, icon('lock', 'w-3 h-3'))).join('')}</div></div>` : ''
   ].filter(Boolean).join('');
 
@@ -1753,6 +1788,8 @@ document.addEventListener('click', e => {
     return render();
   }
   const c = t.closest('[data-id]'); if (!c || !c.closest('#main')) return;
+  const jumpBtn = t.closest('[data-jump]');
+  if (jumpBtn) { openTicket(jumpBtn.dataset.jump); return; }
   if (t.dataset.openTicket) { openTicket(c.dataset.id); return; }
   if (ui.bulk) {
     const id = c.dataset.id;

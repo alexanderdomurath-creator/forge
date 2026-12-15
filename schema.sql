@@ -3,7 +3,7 @@ create table if not exists public.backlog_items (
   sync_key text not null,
   id text not null,
   app_tag text not null check (app_tag in ('ember','Stash','Forge','Shared')),
-  issue_type text not null default 'FEATURE' check (issue_type in ('FEATURE','BUG')),
+  issue_type text not null default 'FEATURE' check (issue_type in ('FEATURE','BUG','EPIC')),
   area text not null default '',
   title text not null,
   description text not null default '',
@@ -21,11 +21,13 @@ create table if not exists public.backlog_items (
   primary key (sync_key, id)
 );
 alter table public.backlog_items
-  add column if not exists issue_type text not null default 'FEATURE' check (issue_type in ('FEATURE','BUG')),
+  add column if not exists issue_type text not null default 'FEATURE',
   add column if not exists completion_note text not null default '',
   add column if not exists user_guide text not null default '',
   add column if not exists parent_id text,
   add column if not exists depends_on jsonb not null default '[]'::jsonb;
+alter table public.backlog_items drop constraint if exists backlog_items_issue_type_check;
+alter table public.backlog_items add constraint backlog_items_issue_type_check check (issue_type in ('FEATURE','BUG','EPIC'));
 create index if not exists backlog_items_status_idx on public.backlog_items (sync_key, status, priority);
 create index if not exists backlog_items_app_idx on public.backlog_items (sync_key, app_tag);
 create index if not exists backlog_items_type_idx on public.backlog_items (sync_key, issue_type);

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 
 const { SUPABASE_URL, SUPABASE_KEY, SYNC_KEY, FORGE_FILE } = process.env;
 const useDb = !!(SUPABASE_URL && SUPABASE_KEY && SYNC_KEY);
-const APP = ['ember', 'Stash', 'Forge', 'Shared'], ST = ['OPEN', 'IN_PROGRESS', 'DONE'], PR = ['HIGH', 'MEDIUM', 'LOW'], TYPE = ['FEATURE', 'BUG'];
+const APP = ['ember', 'Stash', 'Forge', 'Shared'], ST = ['OPEN', 'IN_PROGRESS', 'DONE'], PR = ['HIGH', 'MEDIUM', 'LOW'], TYPE = ['FEATURE', 'BUG', 'EPIC'];
 
 async function db(path, opt = {}) {
   const r = await fetch(SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/' + path, { ...opt, headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'x-sync-key': SYNC_KEY, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
@@ -17,7 +17,7 @@ async function db(path, opt = {}) {
 const readFile = () => { try { const j = JSON.parse(fs.readFileSync(FORGE_FILE || 'forge-backlog.json', 'utf8')); return Array.isArray(j) ? j : j.items || []; } catch { return []; } };
 const writeFile = items => fs.writeFileSync(FORGE_FILE || 'forge-backlog.json', JSON.stringify({ app: 'forge', exported_at: new Date().toISOString(), items }, null, 2));
 const all = async () => (useDb ? (await db('backlog_items?select=*&deleted_at=is.null')).map(({ sync_key, ...x }) => x) : readFile().filter(i => !i.deleted_at));
-const nextId = items => 'BL-' + String(Math.max(0, ...items.map(i => +(/^BL-(\d+)$/.exec(i.id) || [0, 0])[1])) + 1).padStart(2, '0');
+const nextId = (items, prefix = 'BL') => `${prefix}-` + String(Math.max(0, ...items.map(i => +(new RegExp(`^${prefix}-(\\d+)$`).exec(i.id) || [0, 0])[1])) + 1).padStart(2, '0');
 const out = o => ({ content: [{ type: 'text', text: JSON.stringify(o, null, 2) }] });
 
 const server = new McpServer({ name: 'forge', version: '1.0.0' });
@@ -26,7 +26,7 @@ server.tool('get_open_tasks', 'Tickets filtern (Standard: nicht erledigt)', { ap
 server.tool('add_backlog_item', 'Neues Ticket anlegen', { app_tag: z.enum(APP), issue_type: z.enum(TYPE).default('FEATURE'), area: z.string().default(''), title: z.string(), description: z.string().default(''), priority: z.enum(PR), handover_spec: z.string().default(''), user_guide: z.string().default('') },
   async a => {
     const items = useDb ? await all() : readFile(), t = new Date().toISOString();
-    const it = { ...a, id: nextId(items), status: 'OPEN', acceptance_criteria: [], created_at: t, updated_at: t };
+    const it = { ...a, id: nextId(items, a.issue_type === 'EPIC' ? 'EP' : 'BL'), status: 'OPEN', acceptance_criteria: [], created_at: t, updated_at: t };
     if (useDb) await db('backlog_items', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ ...it, sync_key: SYNC_KEY }) });
     else writeFile([...items, it]);
     return out(it);
