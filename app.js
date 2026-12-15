@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261215-003';
+const APP_VERSION = 'v20261215-004';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -32,7 +32,7 @@ const ISSUE_TYPE_STYLE = {
 };
 
 let state = loadState();
-const ui = { app: 'Alle', q: '', prio: '', types: new Set(['FEATURE', 'BUG']), date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off', bulk: false, selected: new Set() };
+const ui = { app: 'Alle', q: '', prio: '', epic: '', types: new Set(['FEATURE', 'BUG']), date: '', month: '', year: '', view: 'board', tab: 'OPEN', sb: 'off', drive: 'off', bulk: false, selected: new Set() };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -650,10 +650,22 @@ function typeBadge(type) {
   const ic = t === 'BUG' ? icon('bug', 'w-3 h-3') : t === 'EPIC' ? icon('layers', 'w-3 h-3') : '';
   return `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${ic}${esc(label)}</span>`;
 }
+function belongsToEpic(item, epicId, byId) {
+  let cur = item;
+  const seen = new Set();
+  while (cur && !seen.has(cur.id)) {
+    if (cur.id === epicId) return true;
+    seen.add(cur.id);
+    cur = cur.parent_id ? byId.get(cur.parent_id) : null;
+  }
+  return false;
+}
 function filteredBase() {
   const q = ui.q.toLowerCase();
+  const byId = ui.epic ? new Map(live().map(x => [x.id, x])) : null;
   return live().filter(i => {
     if (ui.prio && i.priority !== ui.prio) return false;
+    if (ui.epic && !belongsToEpic(i, ui.epic, byId)) return false;
     if (!ui.types.has(i.issue_type)) return false;
     if (ui.date || ui.month || ui.year) {
       const ds = toLocalDateStr(i.created_at);
@@ -857,6 +869,18 @@ function render() {
   if ($('#fDate')) $('#fDate').value = ui.date;
   if ($('#fMonth')) $('#fMonth').value = ui.month;
   if ($('#fDateClear')) $('#fDateClear').classList.toggle('hidden', !(ui.date || ui.month || ui.year));
+  const fEpicEl = $('#fEpic');
+  if (fEpicEl) {
+    const epics = live()
+      .filter(i => i.issue_type === 'EPIC' || /^EP-\d+$/i.test(i.id))
+      .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+    if (ui.epic && !epics.some(e => e.id === ui.epic)) ui.epic = '';
+    fEpicEl.innerHTML = '<option value="">Alle Epics</option>' + epics.map(e => {
+      const label = `${e.id}: ${e.title.replace(/^Epic:\s*/i, '')}`;
+      return `<option value="${esc(e.id)}">${esc(label)}</option>`;
+    }).join('');
+    fEpicEl.value = ui.epic;
+  }
   const fTypeEl = $('#fType');
   if (fTypeEl) {
     fTypeEl.innerHTML = ISSUE_TYPES.map(t => {
@@ -1814,6 +1838,7 @@ document.addEventListener('click', e => {
 $('#bulkToggle').onclick = () => toggleBulkMode();
 $('#q').oninput = e => { ui.q = e.target.value; render(); };
 $('#prio').onchange = e => { ui.prio = e.target.value; render(); };
+$('#fEpic').onchange = e => { ui.epic = e.target.value; render(); };
 $('#fDate').onchange = e => { ui.date = e.target.value; if (ui.date) { ui.month = ''; ui.year = ''; } render(); };
 $('#fMonth').onchange = e => { ui.month = e.target.value; if (ui.month) ui.date = ''; render(); };
 $('#fYear').onchange = e => { ui.year = e.target.value; if (ui.year) ui.date = ''; render(); };

@@ -36,6 +36,7 @@
     <div class="flex gap-1.5 items-center overflow-x-auto" id="pills"></div>
     <div class="flex flex-wrap items-center gap-1.5 text-xs">
       <select id="prio" title="Nach Priorität filtern" class="bg-card border border-border rounded px-2 py-1 text-xs"><option value="">Prio</option><option value="HIGH">Hoch</option><option value="MEDIUM">Mittel</option><option value="LOW">Niedrig</option></select>
+      <select id="fEpic" title="Nach Epic filtern" class="bg-card border border-border rounded px-2 py-1 text-xs max-w-[180px]"><option value="">Alle Epics</option></select>
       <div id="fType" class="inline-flex items-center gap-1" role="group" aria-label="Nach Issue-Typ filtern"></div>
       <span class="hidden sm:inline-block w-px h-4 bg-border mx-0.5"></span>
       <span class="text-zinc-500 shrink-0 hidden sm:inline">Datum:</span>
@@ -79,7 +80,7 @@
 <div id="bulkBar" class="hidden fixed bottom-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[96vw] sm:max-w-4xl z-30 bg-card/95 backdrop-blur border border-amber-500/40 rounded-lg shadow-2xl p-3 space-y-2"></div>
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-4 z-50 bg-zinc-800 text-sm px-3 py-2 rounded hidden"></div>
 
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 <script src="drive-sync.js?v=3"></script>
 <script src="gemini-coach.js?v=5"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
