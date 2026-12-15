@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261214-003';
+const APP_VERSION = 'v20261215-001';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -35,6 +35,28 @@ const ui = { app: 'Alle', q: '', prio: '', type: '', date: '', month: '', year: 
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ICONS = {
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+  x: '<path d="M18 6 6 18"/><path d="M6 6l12 12"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  bug: '<path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6Z"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  sparkles: '<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3Z"/>',
+  loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
+  arrowLeft: '<path d="m15 18-6-6 6-6"/>',
+  arrowRight: '<path d="m9 18 6-6-6-6"/>',
+  cornerDownRight: '<path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  mic: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/><path d="M8 22h8"/>',
+  square: '<rect x="6" y="6" width="12" height="12" rx="2"/>'
+};
+function icon(name, cls = 'w-3.5 h-3.5') {
+  const d = ICONS[name];
+  if (!d) return '';
+  return `<svg class="${cls} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+}
 const nowIso = () => new Date().toISOString();
 function toLocalDateStr(iso) {
   if (!iso) return '';
@@ -247,11 +269,11 @@ function confirmDialog({ title = 'Löschen bestätigen', message = '', items = [
   body.innerHTML = `
     <div class="p-4 space-y-3">
       <div class="flex items-start gap-3">
-        <div class="w-9 h-9 rounded-lg bg-red-950/70 border border-red-800/60 text-red-400 flex items-center justify-center shrink-0 text-base" aria-hidden="true">🗑</div>
+        <div class="w-9 h-9 rounded-lg bg-red-950/70 border border-red-800/60 text-red-400 flex items-center justify-center shrink-0" aria-hidden="true">${icon('trash', 'w-4 h-4')}</div>
         <div class="min-w-0 flex-1 space-y-1">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-base font-semibold text-zinc-100">${esc(title)}</h3>
-            <button type="button" id="confirmCloseBtn" class="text-zinc-400 hover:text-zinc-100 px-1 rounded hover:bg-cardHover" aria-label="Schließen">✕</button>
+            <button type="button" id="confirmCloseBtn" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button>
           </div>
           ${message ? `<p class="text-sm text-zinc-300 leading-relaxed">${esc(message)}</p>` : ''}
         </div>
@@ -619,8 +641,9 @@ function appBadge(tag) {
 function typeBadge(type) {
   const t = ISSUE_TYPES.includes(type) ? type : 'FEATURE';
   const st = ISSUE_TYPE_STYLE[t] || ISSUE_TYPE_STYLE.FEATURE;
-  const label = t === 'BUG' ? '🐞 Bug' : (ISSUE_TYPE_LABEL[t] || 'Feature');
-  return `<span class="px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${esc(label)}</span>`;
+  const label = ISSUE_TYPE_LABEL[t] || 'Feature';
+  const ic = t === 'BUG' ? icon('bug', 'w-3 h-3') : '';
+  return `<span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded border text-[11px] font-medium shrink-0 ${st}">${ic}${esc(label)}</span>`;
 }
 function filteredBase() {
   const q = ui.q.toLowerCase();
@@ -648,9 +671,9 @@ function card(i) {
   const openBlockers = (i.depends_on || []).filter(d => { const t = byId.get(d); return t && t.status !== 'DONE'; });
   const childCount = live().filter(c => c.parent_id === i.id).length;
   const badges = [
-    i.parent_id ? `<span class="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">↳ ${esc(i.parent_id)}</span>` : '',
-    childCount ? `<span class="px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300">📦 ${childCount} Sub</span>` : '',
-    openBlockers.length ? `<span class="px-1.5 py-0.5 rounded bg-red-950/80 text-red-300">🔒 ${esc(openBlockers.join(', '))}</span>` : ''
+    i.parent_id ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">${icon('cornerDownRight', 'w-3 h-3')}${esc(i.parent_id)}</span>` : '',
+    childCount ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300">${icon('box', 'w-3 h-3')}${childCount} Sub</span>` : '',
+    openBlockers.length ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-950/80 text-red-300">${icon('lock', 'w-3 h-3')}${esc(openBlockers.join(', '))}</span>` : ''
   ].filter(Boolean).join(' ');
 
   const isToday = !!i.created_at && toLocalDateStr(i.created_at) === toLocalDateStr(nowIso());
@@ -681,8 +704,8 @@ function card(i) {
       <div class="flex gap-1">
         ${ui.bulk
           ? `<button type="button" data-open-ticket="1" title="Ticket öffnen" class="px-2 py-0.5 text-[11px] border border-border rounded text-zinc-400 hover:text-zinc-100 hover:bg-cardHover">Öffnen</button>`
-          : `<button data-mv="-1" ${idx === 0 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">←</button>
-        <button data-mv="1" ${idx === STATUSES.length - 1 ? 'disabled' : ''} class="px-2 border border-border rounded disabled:opacity-30">→</button>`}
+          : `<button data-mv="-1" ${idx === 0 ? 'disabled' : ''} class="inline-flex items-center justify-center px-1.5 py-0.5 border border-border rounded disabled:opacity-30 hover:bg-cardHover" aria-label="Vorheriger Status">${icon('arrowLeft', 'w-3.5 h-3.5')}</button>
+        <button data-mv="1" ${idx === STATUSES.length - 1 ? 'disabled' : ''} class="inline-flex items-center justify-center px-1.5 py-0.5 border border-border rounded disabled:opacity-30 hover:bg-cardHover" aria-label="Nächster Status">${icon('arrowRight', 'w-3.5 h-3.5')}</button>`}
       </div>
     </div></div>`;
 }
@@ -736,8 +759,8 @@ function renderBulkBar(visibleItems) {
         <button type="button" id="bulkClear" ${dis} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40">Keine</button>
       </div>
       <div class="flex items-center gap-1.5">
-        <button type="button" id="bulkDelete" ${dis} class="px-2.5 py-1 rounded border border-red-800/70 bg-red-950/60 text-red-300 hover:bg-red-900/60 disabled:opacity-40">🗑 Löschen</button>
-        <button type="button" id="bulkExit" class="px-2 py-1 rounded border border-border bg-bg text-zinc-300 hover:bg-cardHover">✕ Beenden</button>
+        <button type="button" id="bulkDelete" ${dis} class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-red-800/70 bg-red-950/60 text-red-300 hover:bg-red-900/60 disabled:opacity-40">${icon('trash', 'w-3.5 h-3.5')}<span>Löschen</span></button>
+        <button type="button" id="bulkExit" class="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-border bg-bg text-zinc-300 hover:bg-cardHover">${icon('x', 'w-3.5 h-3.5')}<span>Beenden</span></button>
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -804,8 +827,8 @@ function render() {
   const bulkBtn = $('#bulkToggle');
   if (bulkBtn) {
     bulkBtn.className = ui.bulk
-      ? 'bg-amber-500 text-black border border-amber-500 rounded px-2.5 py-1 text-sm font-medium'
-      : 'bg-card border border-border rounded px-2.5 py-1 text-sm hover:bg-cardHover';
+      ? 'inline-flex items-center gap-1.5 bg-amber-500 text-black border border-amber-500 rounded px-2.5 py-1 text-sm font-medium'
+      : 'inline-flex items-center gap-1.5 bg-card border border-border rounded px-2.5 py-1 text-sm hover:bg-cardHover';
   }
   const years = new Set(live().map(i => toLocalDateStr(i.created_at).slice(0, 4)).filter(Boolean));
   if (ui.year) years.add(ui.year);
@@ -1011,15 +1034,15 @@ function openTicket(id, initialMd = '') {
   const inp = 'w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm';
   const lbl = t => `<label class="block text-[11px] uppercase tracking-wide text-zinc-400 mb-1">${t}</label>`;
   const children = isNew ? [] : live().filter(c => c.parent_id === it.id);
-  const chip = (tid, prefix = '') => {
+  const chip = (tid, prefixHtml = '') => {
     const t = live().find(x => x.id === tid);
     const done = t && t.status === 'DONE';
-    return `<button type="button" data-jump="${esc(tid)}" class="px-2 py-0.5 rounded border border-border text-xs ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover text-left">${prefix}${esc(tid)}${t ? ': ' + esc(t.title) : ''}</button>`;
+    return `<button type="button" data-jump="${esc(tid)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border text-xs ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover text-left">${prefixHtml}<span>${esc(tid)}${t ? ': ' + esc(t.title) : ''}</span></button>`;
   };
   const linksHtml = isNew ? '' : [
-    it.parent_id ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Hauptticket</div><div class="flex flex-wrap gap-1">${chip(it.parent_id, '↳ ')}</div></div>` : '',
+    it.parent_id ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Hauptticket</div><div class="flex flex-wrap gap-1">${chip(it.parent_id, icon('cornerDownRight', 'w-3 h-3'))}</div></div>` : '',
     children.length ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Untertickets (${children.length})</div><div class="flex flex-wrap gap-1">${children.map(c => chip(c.id)).join('')}</div></div>` : '',
-    (it.depends_on || []).length ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Voraussetzungen</div><div class="flex flex-wrap gap-1">${it.depends_on.map(d => chip(d, '🔒 ')).join('')}</div></div>` : ''
+    (it.depends_on || []).length ? `<div class="space-y-1"><div class="text-[11px] uppercase tracking-wide text-zinc-400">Voraussetzungen</div><div class="flex flex-wrap gap-1">${it.depends_on.map(d => chip(d, icon('lock', 'w-3 h-3'))).join('')}</div></div>` : ''
   ].filter(Boolean).join('');
 
   const dot = (key, has, cls = 'bg-amber-400') => `<span data-dot="${key}" class="inline-block w-1.5 h-1.5 rounded-full ${cls} ml-1.5 ${has ? '' : 'hidden'}"></span>`;
@@ -1037,7 +1060,7 @@ function openTicket(id, initialMd = '') {
           <span id="tTypeBadge">${typeBadge(it.issue_type)}</span>
           ${isNew ? '<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-400">Neues Ticket</span>' : `<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-300">${esc(ST_LABEL[it.status] || it.status)}</span>`}
         </div>
-        <button type="button" data-close="dlgTicket" class="text-zinc-400 hover:text-zinc-100 px-1.5 py-0.5">✕</button>
+        <button type="button" data-close="dlgTicket" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button>
       </div>
       <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="w-full bg-bg border border-border rounded px-3 py-2 text-base font-medium">
     </div>
@@ -1073,7 +1096,7 @@ function openTicket(id, initialMd = '') {
             <ul id="acList" tabindex="-1" class="flex-1 min-h-[12rem] md:min-h-0 overflow-y-auto space-y-1.5 pr-0.5 focus:outline-none"></ul>
             <div class="mt-2 flex gap-2 shrink-0">
               <input id="acNewInput" type="text" placeholder="Neues Kriterium hinzufügen…" class="flex-1 bg-bg border border-border rounded px-3 py-1.5 text-sm">
-              <button type="button" id="acAddBtn" class="px-3 py-1.5 rounded border border-border text-sm text-amber-300 hover:bg-cardHover shrink-0">＋</button>
+              <button type="button" id="acAddBtn" class="inline-flex items-center justify-center px-3 py-1.5 rounded border border-border text-sm text-amber-300 hover:bg-cardHover shrink-0" aria-label="Kriterium hinzufügen">${icon('plus', 'w-4 h-4')}</button>
             </div>
           </div>
           <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="hidden w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
@@ -1108,7 +1131,7 @@ function openTicket(id, initialMd = '') {
             <span id="testsSummary" class="text-xs text-zinc-400">Aus Anwenderanleitung &amp; Akzeptanzkriterien</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" id="testsDeriveBtn" class="text-xs px-2.5 py-1 rounded border border-border text-zinc-200 hover:bg-cardHover">Aus Ticket ableiten</button>
-              <button type="button" id="testsAiBtn" class="text-xs px-2.5 py-1 rounded border border-violet-700/70 bg-violet-950/50 text-violet-200 hover:bg-violet-900/60">✨ KI-Testfälle</button>
+              <button type="button" id="testsAiBtn" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded border border-violet-700/70 bg-violet-950/50 text-violet-200 hover:bg-violet-900/60">${icon('sparkles', 'w-3.5 h-3.5')}<span>KI-Testfälle</span></button>
               <button type="button" id="testsCopyBtn" class="text-xs px-2 py-1 rounded border border-border text-zinc-300 hover:bg-cardHover">Markdown kopieren</button>
               <button type="button" id="testsResetBtn" class="text-xs px-2 py-1 rounded border border-border text-zinc-400 hover:text-zinc-200 hover:bg-cardHover">Zurücksetzen</button>
             </div>
@@ -1169,7 +1192,7 @@ function openTicket(id, initialMd = '') {
       ? acItems.map((val, idx) => `<li class="flex items-start gap-2 bg-bg border border-border rounded px-2.5 py-2">
           <span class="text-xs font-mono text-amber-400 pt-1 w-5 shrink-0">${idx + 1}.</span>
           <textarea data-ac-idx="${idx}" rows="1" class="flex-1 bg-transparent text-sm leading-relaxed resize-none focus:outline-none overflow-hidden">${esc(val)}</textarea>
-          <button type="button" data-ac-del="${idx}" class="text-zinc-500 hover:text-red-400 px-1 pt-0.5 text-xs shrink-0" title="Entfernen">✕</button>
+          <button type="button" data-ac-del="${idx}" class="text-zinc-500 hover:text-red-400 p-1 shrink-0 inline-flex items-center justify-center" title="Entfernen" aria-label="Entfernen">${icon('x', 'w-3.5 h-3.5')}</button>
         </li>`).join('')
       : '<li class="text-sm text-zinc-500 italic px-2 py-4">Noch keine Akzeptanzkriterien hinterlegt.</li>';
     acList.querySelectorAll('textarea[data-ac-idx]').forEach(t => {
@@ -1308,7 +1331,7 @@ function openTicket(id, initialMd = '') {
   };
 
   const openMdPasteDialog = () => {
-    $('#mdPasteBody').innerHTML = `<div class="flex justify-between items-center"><b>Markdown einfügen</b><button type="button" data-close="dlgMdPaste">✕</button></div>
+    $('#mdPasteBody').innerHTML = `<div class="flex justify-between items-center"><b>Markdown einfügen</b><button type="button" data-close="dlgMdPaste" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button></div>
       <div class="flex items-center justify-between gap-2 text-xs text-zinc-400">
         <span>Ticket-Markdown hier einfügen oder <code>.md</code>-Datei wählen:</span>
         <label class="border border-border rounded px-2.5 py-1 text-zinc-200 cursor-pointer hover:bg-cardHover shrink-0">.md-Datei wählen<input id="mdPasteFile" type="file" accept=".md,text/markdown,text/plain" class="hidden"></label>
@@ -1432,9 +1455,9 @@ function openTicket(id, initialMd = '') {
   $('#testsAiBtn').onclick = async () => {
     if (typeof generateTestCasesWithGemini !== 'function') return toast('KI-Modul nicht geladen.');
     const btn = $('#testsAiBtn');
-    const orig = btn.textContent;
+    const orig = btn.innerHTML;
     btn.disabled = true;
-    btn.textContent = '⏳ Generiere…';
+    btn.innerHTML = `${icon('loader', 'w-3.5 h-3.5 animate-spin')}<span>Generiere…</span>`;
     try {
       const aiCases = await generateTestCasesWithGemini(currentTicketData());
       if (!aiCases.length) throw new Error('Keine Testfälle erhalten.');
@@ -1446,7 +1469,7 @@ function openTicket(id, initialMd = '') {
       toast('KI-Testfälle: ' + e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = orig;
+      btn.innerHTML = orig;
     }
   };
   $('#tPasteMd').onclick = async () => {
@@ -1508,7 +1531,7 @@ function openTicket(id, initialMd = '') {
 
 /* ---------- Import / Export ---------- */
 function openIO() {
-  $('#ioBody').innerHTML = `<div class="flex justify-between"><b>Import / Export</b><button data-close="dlgIO">✕</button></div>
+  $('#ioBody').innerHTML = `<div class="flex justify-between items-center"><b>Import / Export</b><button data-close="dlgIO" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button></div>
   <div class="flex flex-wrap gap-2 text-sm"><button id="ioCopy" class="border border-border rounded px-3 py-1">JSON kopieren</button><button id="ioDl" class="border border-border rounded px-3 py-1">JSON herunterladen</button>
   <label class="border border-border rounded px-3 py-1 cursor-pointer">Datei wählen<input id="ioFile" type="file" accept=".json,application/json" class="hidden"></label></div>
   <textarea id="ioText" rows="8" placeholder="JSON hier einfügen…" class="w-full bg-bg border border-border rounded p-2 text-xs font-mono"></textarea>
@@ -1550,7 +1573,7 @@ function openNewFromMarkdown() {
   const newId = nextId();
   $('#mdPasteBody').innerHTML = `<div class="flex justify-between items-center">
       <div class="flex items-center gap-2"><b>Ticket aus Markdown anlegen</b><span class="text-amber-400 font-mono text-xs px-2 py-0.5 rounded bg-bg border border-border">${esc(newId)}</span></div>
-      <button type="button" data-close="dlgMdPaste">✕</button>
+      <button type="button" data-close="dlgMdPaste" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button>
     </div>
     <div class="flex items-center justify-between gap-2 text-xs text-zinc-400">
       <span>Komplettes Ticket-Markdown einfügen oder <code>.md</code>-Datei wählen:</span>
@@ -1642,7 +1665,7 @@ changeListeners.push(sbPushSoon);
 /* ---------- Settings ---------- */
 function openSettings() {
   const s = state.settings, inp = 'w-full bg-bg border border-border rounded px-2 py-1';
-  $('#settingsBody').innerHTML = `<form id="sForm" autocomplete="off" class="space-y-2 text-sm"><div class="flex justify-between"><b>Einstellungen</b><button type="button" data-close="dlgSettings">✕</button></div>
+  $('#settingsBody').innerHTML = `<form id="sForm" autocomplete="off" class="space-y-2 text-sm"><div class="flex justify-between items-center"><b>Einstellungen</b><button type="button" data-close="dlgSettings" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button></div>
   <h4 class="text-amber-400">Supabase</h4>
   <input name="sbUrl" value="${esc(s.sbUrl)}" placeholder="https://xyz.supabase.co" class="${inp}">
   <input name="sbKey" value="${esc(s.sbKey)}" placeholder="Anon Key" class="${inp}">
@@ -1874,8 +1897,8 @@ function openUpdateDialog() {
   const body = $('#updateBody');
   if (!dlg || !body) return applyAppUpdate();
   body.innerHTML = `<div class="flex items-center justify-between">
-    <b class="text-base text-amber-400">↻ App aktualisieren?</b>
-    <button type="button" data-close="dlgUpdate" class="text-zinc-400 hover:text-zinc-100">✕</button>
+    <b class="inline-flex items-center gap-1.5 text-base text-amber-400">${icon('refresh', 'w-4 h-4')}<span>App aktualisieren?</span></b>
+    <button type="button" data-close="dlgUpdate" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button>
   </div>
   <p class="text-sm text-zinc-300">Es ist eine neuere Version von Forge verfügbar.</p>
   <div class="bg-bg border border-border rounded p-2.5 text-xs font-mono space-y-1">

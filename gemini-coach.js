@@ -44,7 +44,7 @@ async function coachSend(text) {
       if (!calls.length) return;
       const resp = calls.map(({ functionCall: fc }) => {
         let out; try { out = COACH_FN[fc.name] ? COACH_FN[fc.name](fc.args || {}) : { error: 'unbekannt' }; } catch (e) { out = { error: e.message }; }
-        if (fc.name !== 'getOpenTasks' && fc.name !== 'getTicketDetails') coachBubble(`✅ <b>${esc(fc.name)}</b><br><span class="text-xs text-zinc-400">${esc(JSON.stringify(out))}</span>`, 'bg-emerald-950 border border-emerald-800');
+        if (fc.name !== 'getOpenTasks' && fc.name !== 'getTicketDetails') coachBubble(`<span class="inline-flex items-center gap-1.5">${typeof icon === 'function' ? icon('check', 'w-3.5 h-3.5 text-emerald-400') : '✓'}<b>${esc(fc.name)}</b></span><br><span class="text-xs text-zinc-400">${esc(JSON.stringify(out))}</span>`, 'bg-emerald-950 border border-emerald-800');
         return { functionResponse: { name: fc.name, response: out } };
       });
       coachHistory.push({ role: 'user', parts: resp });
@@ -58,20 +58,21 @@ let micBusy = false;
 function setMicUi(mode) {
   const btn = $('#aiMic');
   if (!btn) return;
+  const ic = (name, cls) => (typeof icon === 'function' ? icon(name, cls) : '');
   if (mode === 'listening') {
-    btn.textContent = '⏹';
+    btn.innerHTML = ic('square', 'w-4 h-4') || '■';
     btn.disabled = false;
-    btn.className = 'px-2 rounded bg-red-600 text-white animate-pulse';
+    btn.className = 'px-2 inline-flex items-center justify-center rounded bg-red-600 text-white animate-pulse';
     btn.title = 'Aufnahme stoppen';
   } else if (mode === 'transcribing') {
-    btn.textContent = '⏳';
+    btn.innerHTML = ic('loader', 'w-4 h-4 animate-spin') || '…';
     btn.disabled = true;
-    btn.className = 'px-2 rounded opacity-60';
+    btn.className = 'px-2 inline-flex items-center justify-center rounded opacity-60';
     btn.title = 'Transkribiere…';
   } else {
-    btn.textContent = '🎤';
+    btn.innerHTML = ic('mic', 'w-4 h-4') || '🎤';
     btn.disabled = false;
-    btn.className = 'px-2 rounded';
+    btn.className = 'px-2 inline-flex items-center justify-center rounded text-zinc-300 hover:text-zinc-100';
     btn.title = 'Spracheingabe starten';
   }
 }
