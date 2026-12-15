@@ -9,11 +9,11 @@
 <link rel="icon" href="icon.svg">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>tailwind.config={theme:{extend:{colors:{bg:'#0b0b0f',card:'#16161d',cardHover:'#1d1d27',border:'#2a2a36'}}}}</script>
-<style>body{background:#0b0b0f;color:#e4e4e7}.col.over{outline:2px dashed #f59e0b}:root{color-scheme:dark}#toast{top:auto;right:auto;margin:0;border:0;color:#e4e4e7;overflow:visible}input,select,textarea,button{color:inherit}input::placeholder,textarea::placeholder{color:#71717a}dialog{background:transparent;color:#e4e4e7;padding:0;max-width:100vw}dialog::backdrop{background:rgba(0,0,0,.7)}</style>
+<style>html,body{overflow-x:clip}body{background:#0b0b0f;color:#e4e4e7}.col.over{outline:2px dashed #f59e0b}:root{color-scheme:dark}#toast{top:auto;right:auto;margin:0;border:0;color:#e4e4e7;overflow:visible}input,select,textarea,button{color:inherit}input::placeholder,textarea::placeholder{color:#71717a}dialog{background:transparent;color:#e4e4e7;padding:0;max-width:100vw;max-height:100dvh}dialog::backdrop{background:rgba(0,0,0,.7)}</style>
 </head>
-<body class="min-h-screen font-sans">
-<header class="sticky top-0 z-20 bg-bg/95 backdrop-blur border-b border-border px-3 py-2 space-y-2">
-  <div class="flex flex-wrap items-center gap-2">
+<body class="min-h-screen font-sans max-w-full">
+<header class="sticky top-0 z-20 bg-bg/95 backdrop-blur border-b border-border px-3 py-2 space-y-2 max-w-full">
+  <div class="flex flex-wrap items-center gap-2 min-w-0">
     <div class="flex items-center gap-1.5 shrink-0">
       <h1 class="text-lg font-bold text-amber-400">Forge</h1>
       <button type="button" id="headerVersionBtn" title="Versionsstatus prüfen" aria-label="Versionsstatus"
@@ -22,26 +22,26 @@
         <span id="headerVersionLabel"></span>
       </button>
     </div>
-    <input id="q" type="search" placeholder="Suche…" class="w-full order-last sm:order-none sm:w-60 md:w-72 bg-card border border-border rounded px-2.5 py-1 text-sm focus:outline-none focus:border-amber-500/70">
-    <div class="ml-auto flex items-center gap-1.5 shrink-0">
-      <span id="syncBadges" class="flex items-center gap-1 text-xs pr-1"></span>
-      <button id="bulkToggle" type="button" class="inline-flex items-center gap-1.5 bg-card border border-border rounded px-2.5 py-1 text-sm hover:bg-cardHover" title="Massenbearbeitung umschalten"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Auswahl</span></button>
-      <button id="viewToggle" class="bg-card border border-border rounded px-2.5 py-1 text-sm hover:bg-cardHover">Liste</button>
-      <button id="btnNewMd" class="inline-flex items-center gap-1 bg-card border border-border rounded px-2 py-1 text-sm hover:bg-cardHover" title="Ticket aus Markdown anlegen"><span>MD</span><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <input id="q" type="search" placeholder="Suche…" class="w-full min-w-0 order-last sm:order-none sm:w-60 md:w-72 bg-card border border-border rounded px-2.5 py-1 text-sm focus:outline-none focus:border-amber-500/70">
+    <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5 min-w-0 max-w-full">
+      <span id="syncBadges" class="flex items-center gap-1 text-xs pr-0.5 shrink-0"></span>
+      <button id="bulkToggle" type="button" class="inline-flex items-center gap-1.5 bg-card border border-border rounded px-2 sm:px-2.5 py-1 text-xs sm:text-sm hover:bg-cardHover" title="Massenbearbeitung umschalten"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Auswahl</span></button>
+      <button id="viewToggle" class="bg-card border border-border rounded px-2 sm:px-2.5 py-1 text-xs sm:text-sm hover:bg-cardHover">Liste</button>
+      <button id="btnNewMd" class="inline-flex items-center gap-1 bg-card border border-border rounded px-2 py-1 text-xs sm:text-sm hover:bg-cardHover" title="Ticket aus Markdown anlegen"><span>MD</span><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       <button id="btnIO" class="inline-flex items-center justify-center bg-card border border-border rounded px-2 py-1.5 text-sm hover:bg-cardHover" title="Import / Export" aria-label="Import / Export"><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg></button>
       <button id="btnSettings" class="inline-flex items-center justify-center bg-card border border-border rounded px-2 py-1.5 text-sm hover:bg-cardHover" title="Einstellungen" aria-label="Einstellungen"><svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></button>
     </div>
   </div>
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="flex gap-1.5 items-center overflow-x-auto" id="pills"></div>
-    <div class="flex flex-wrap items-center gap-1.5 text-xs">
-      <select id="prio" title="Nach Priorität filtern" class="bg-card border border-border rounded px-2 py-1 text-xs"><option value="">Prio</option><option value="HIGH">Hoch</option><option value="MEDIUM">Mittel</option><option value="LOW">Niedrig</option></select>
-      <select id="fEpic" title="Nach Epic filtern" class="bg-card border border-border rounded px-2 py-1 text-xs max-w-[180px]"><option value="">Alle Epics</option></select>
-      <div id="fType" class="inline-flex items-center gap-1" role="group" aria-label="Nach Issue-Typ filtern"></div>
+  <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+    <div class="flex flex-wrap sm:flex-nowrap gap-1.5 items-center min-w-0 max-w-full sm:overflow-x-auto" id="pills"></div>
+    <div class="flex flex-wrap items-center gap-1.5 text-xs min-w-0 max-w-full w-full sm:w-auto">
+      <select id="prio" title="Nach Priorität filtern" class="bg-card border border-border rounded px-2 py-1 text-xs min-w-0 max-w-full"><option value="">Prio</option><option value="HIGH">Hoch</option><option value="MEDIUM">Mittel</option><option value="LOW">Niedrig</option></select>
+      <select id="fEpic" title="Nach Epic filtern" class="bg-card border border-border rounded px-2 py-1 text-xs min-w-0 max-w-[180px]"><option value="">Alle Epics</option></select>
+      <div id="fType" class="inline-flex flex-wrap items-center gap-1 min-w-0 max-w-full" role="group" aria-label="Nach Issue-Typ filtern"></div>
       <span class="hidden sm:inline-block w-px h-4 bg-border mx-0.5"></span>
       <span class="text-zinc-500 shrink-0 hidden sm:inline">Datum:</span>
-      <input id="fDate" type="date" title="Nach exaktem Erfassungsdatum filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs">
-      <select id="fMonth" title="Nach Monat filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs">
+      <input id="fDate" type="date" title="Nach exaktem Erfassungsdatum filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs min-w-0 max-w-full">
+      <select id="fMonth" title="Nach Monat filtern" class="bg-card border border-border rounded px-1.5 py-1 text-xs min-w-0 max-w-full">
         <option value="">Monat</option>
         <option value="01">Januar</option>
         <option value="02">Februar</option>
@@ -62,11 +62,11 @@
   </div>
 </header>
 <nav id="tabs" class="md:hidden flex border-b border-border text-sm"></nav>
-<main id="main" class="p-3 min-h-[70vh]" style="touch-action:pan-y"></main>
+<main id="main" class="p-3 min-h-[70vh] min-w-0 max-w-full" style="touch-action:pan-y"></main>
 <button id="fabNew" aria-label="Neues Ticket" class="fixed right-4 bottom-20 z-20 w-12 h-12 rounded-full bg-card border border-border flex items-center justify-center hover:bg-cardHover"><svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 <button id="fabAI" aria-label="Forge AI Coach" class="fixed right-4 bottom-4 z-20 w-12 h-12 rounded-full bg-amber-500 text-black flex items-center justify-center hover:bg-amber-400"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3Z"/><path d="M5 19l.8 1.8L7.6 21l-1.8.8L5 23l-.8-1.2L2.4 21l1.8-.2L5 19Z" transform="translate(13 -2) scale(0.8)"/></svg></button>
 
-<dialog id="dlgTicket"><div class="bg-card border border-border rounded-lg m-auto w-[96vw] max-w-[1400px] h-[92vh] overflow-hidden flex flex-col" id="ticketBody"></div></dialog>
+<dialog id="dlgTicket"><div class="bg-card border border-border rounded-lg m-auto w-[calc(100vw-1rem)] sm:w-[96vw] max-w-[1400px] h-[92vh] h-[92dvh] max-h-[92dvh] overflow-hidden flex flex-col box-border" id="ticketBody"></div></dialog>
 <dialog id="dlgSettings"><div class="bg-card border border-border rounded-lg w-[96vw] max-w-xl max-h-[92vh] overflow-auto p-4 space-y-3" id="settingsBody"></div></dialog>
 <dialog id="dlgIO"><div class="bg-card border border-border rounded-lg w-[96vw] max-w-xl max-h-[92vh] overflow-auto p-4 space-y-3" id="ioBody"></div></dialog>
 <dialog id="dlgMdPaste"><div class="bg-card border border-border rounded-lg w-[96vw] max-w-xl max-h-[92vh] overflow-auto p-4 space-y-3" id="mdPasteBody"></div></dialog>
@@ -77,10 +77,10 @@
   <div id="aiLog" class="flex-1 overflow-auto p-3 space-y-2 text-sm"></div>
   <form id="aiForm" class="p-2 border-t border-border flex gap-1"><input id="aiInput" class="flex-1 bg-bg border border-border rounded px-2 py-1 text-sm" placeholder="z. B. Lege ein Ticket für ember an…"><button type="button" id="aiMic" class="px-2 inline-flex items-center justify-center text-zinc-300 hover:text-zinc-100" aria-label="Spracheingabe"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/><path d="M8 22h8"/></svg></button><button class="bg-amber-500 text-black rounded px-3">Senden</button></form>
 </aside>
-<div id="bulkBar" class="hidden fixed bottom-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[96vw] sm:max-w-4xl z-30 bg-card/95 backdrop-blur border border-amber-500/40 rounded-lg shadow-2xl p-3 space-y-2"></div>
+<div id="bulkBar" class="hidden fixed bottom-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-[96vw] sm:max-w-4xl max-w-full max-h-[45dvh] overflow-y-auto box-border z-30 bg-card/95 backdrop-blur border border-amber-500/40 rounded-lg shadow-2xl p-3 space-y-2"></div>
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-4 z-50 bg-zinc-800 text-sm px-3 py-2 rounded hidden"></div>
 
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 <script src="drive-sync.js?v=3"></script>
 <script src="gemini-coach.js?v=5"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>

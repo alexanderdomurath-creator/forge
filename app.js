@@ -1,5 +1,5 @@
 /* Forge – Core: State, Rendering, Import/Export, Supabase-Sync */
-const APP_VERSION = 'v20261215-005';
+const APP_VERSION = 'v20261215-006';
 const LS_KEY = 'forge_backlog_v1';
 const DEFAULT_SETTINGS = {
   sbUrl: 'https://odaxtofsxgzptrmwmpge.supabase.co',
@@ -695,9 +695,9 @@ function card(i) {
   const parentIsEpic = parentItem && (parentItem.issue_type === 'EPIC' || /^EP-\d+$/i.test(parentItem.id));
   const parentLabel = parentItem ? `${i.parent_id} · ${parentItem.title}` : i.parent_id;
   const badges = [
-    i.parent_id ? `<button type="button" data-jump="${esc(i.parent_id)}" title="${esc(parentLabel)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded max-w-[230px] ${parentIsEpic ? 'bg-fuchsia-950/60 text-fuchsia-300 border border-fuchsia-800/50 hover:bg-fuchsia-900/60' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}">${icon(parentIsEpic ? 'layers' : 'cornerDownRight', 'w-3 h-3')}<span class="truncate">${esc(parentLabel)}</span></button>` : '',
-    childCount ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${isEpic ? 'bg-fuchsia-950/70 text-fuchsia-300 border border-fuchsia-800/50' : 'bg-amber-950/70 text-amber-300'}">${icon(isEpic ? 'layers' : 'box', 'w-3 h-3')}${childDone}/${childCount} ${isEpic ? 'Tickets' : 'Sub'}</span>` : '',
-    openBlockers.length ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-950/80 text-red-300">${icon('lock', 'w-3 h-3')}${esc(openBlockers.join(', '))}</span>` : ''
+    i.parent_id ? `<button type="button" data-jump="${esc(i.parent_id)}" title="${esc(parentLabel)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded max-w-[min(230px,100%)] min-w-0 ${parentIsEpic ? 'bg-fuchsia-950/60 text-fuchsia-300 border border-fuchsia-800/50 hover:bg-fuchsia-900/60' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}">${icon(parentIsEpic ? 'layers' : 'cornerDownRight', 'w-3 h-3 shrink-0')}<span class="truncate">${esc(parentLabel)}</span></button>` : '',
+    childCount ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded max-w-full ${isEpic ? 'bg-fuchsia-950/70 text-fuchsia-300 border border-fuchsia-800/50' : 'bg-amber-950/70 text-amber-300'}">${icon(isEpic ? 'layers' : 'box', 'w-3 h-3 shrink-0')}${childDone}/${childCount} ${isEpic ? 'Tickets' : 'Sub'}</span>` : '',
+    openBlockers.length ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded max-w-full min-w-0 break-words [overflow-wrap:anywhere] bg-red-950/80 text-red-300">${icon('lock', 'w-3 h-3 shrink-0')}<span>${esc(openBlockers.join(', '))}</span></span>` : ''
   ].filter(Boolean).join(' ');
 
   const isToday = !!i.created_at && toLocalDateStr(i.created_at) === toLocalDateStr(nowIso());
@@ -711,21 +711,21 @@ function card(i) {
         : 'border-border bg-card hover:bg-cardHover';
   const progressPct = childCount ? Math.round((childDone / childCount) * 100) : 0;
 
-  return `<div class="${cardBorder} border rounded p-2 text-sm cursor-pointer transition-colors" draggable="${ui.bulk ? 'false' : 'true'}" data-id="${esc(i.id)}">
-    <div class="flex justify-between items-center gap-1.5 text-xs">
-      <div class="flex items-center gap-1.5 min-w-0">
+  return `<div class="${cardBorder} border rounded p-2 text-sm cursor-pointer transition-colors min-w-0 max-w-full" draggable="${ui.bulk ? 'false' : 'true'}" data-id="${esc(i.id)}">
+    <div class="flex justify-between items-center gap-1.5 text-xs min-w-0">
+      <div class="flex items-center gap-1.5 flex-1 min-w-0">
         ${ui.bulk ? `<input type="checkbox" ${isSel ? 'checked' : ''} aria-label="${esc(i.id)} auswählen" class="accent-amber-500 w-3.5 h-3.5 shrink-0 cursor-pointer">` : ''}
         <span class="${isEpic ? 'text-fuchsia-300 font-semibold' : 'text-zinc-500'} font-mono shrink-0">${esc(i.id)}</span>
         ${appBadge(i.app_tag)}
         ${typeBadge(i.issue_type)}
-        ${i.area ? `<span class="text-zinc-500 truncate">${esc(i.area)}</span>` : ''}
+        ${i.area ? `<span class="text-zinc-500 truncate min-w-0">${esc(i.area)}</span>` : ''}
       </div>
       <span class="${PR_COLOR[i.priority]} shrink-0">${PR_LABEL[i.priority]}</span>
     </div>
-    <div class="${isEpic ? 'font-semibold text-zinc-100' : 'font-medium'} my-1">${esc(i.title)}</div>
+    <div class="${isEpic ? 'font-semibold text-zinc-100' : 'font-medium'} my-1 break-words [overflow-wrap:anywhere]">${esc(i.title)}</div>
     ${isEpic && childCount ? `<div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-1.5" title="${childDone} von ${childCount} erledigt (${progressPct}%)"><div class="h-full ${progressPct === 100 ? 'bg-emerald-400' : 'bg-fuchsia-400'} transition-all" style="width:${progressPct}%"></div></div>` : ''}
-    ${badges ? `<div class="flex flex-wrap gap-1 text-[11px] mb-1.5">${badges}</div>` : ''}
-    <div class="flex justify-between items-center gap-1 mt-1">
+    ${badges ? `<div class="flex flex-wrap gap-1 text-[11px] mb-1.5 min-w-0">${badges}</div>` : ''}
+    <div class="flex flex-wrap justify-between items-center gap-1 mt-1">
       ${isToday
         ? `<span class="inline-flex items-center gap-1.5 text-[11px]"><span class="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">Heute</span><span class="text-zinc-400">${esc(formatDateDe(i.created_at))}</span></span>`
         : `<span class="text-[11px] text-zinc-500">${esc(formatDateDe(i.created_at))}</span>`}
@@ -776,40 +776,40 @@ function renderBulkBar(visibleItems) {
 
   bar.classList.remove('hidden');
   bar.innerHTML = `
-    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-      <div class="flex flex-wrap items-center gap-1.5">
-        <span class="font-semibold text-amber-400 mr-0.5">${selCount} ausgewählt</span>
-        <button type="button" id="bulkSelectAll" ${visCount === 0 ? 'disabled' : ''} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40">${allVisSelected ? 'Sichtbare abwählen' : `Alle sichtbaren (${visCount})`}</button>
-        <select id="bulkQuickSelect" ${visCount === 0 ? 'disabled' : ''} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40" title="Gruppe zur Auswahl hinzufügen">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+        <span class="font-semibold text-amber-400 mr-0.5 shrink-0">${selCount} ausgewählt</span>
+        <button type="button" id="bulkSelectAll" ${visCount === 0 ? 'disabled' : ''} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40 max-w-full">${allVisSelected ? 'Sichtbare abwählen' : `Alle sichtbaren (${visCount})`}</button>
+        <select id="bulkQuickSelect" ${visCount === 0 ? 'disabled' : ''} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40 max-w-full min-w-0" title="Gruppe zur Auswahl hinzufügen">
           <option value="">+ Gruppe auswählen…</option>
           ${groupOpts}
         </select>
         <button type="button" id="bulkClear" ${dis} class="px-2 py-1 rounded border border-border bg-bg hover:bg-cardHover disabled:opacity-40">Keine</button>
       </div>
-      <div class="flex items-center gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
         <button type="button" id="bulkDelete" ${dis} class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-red-800/70 bg-red-950/60 text-red-300 hover:bg-red-900/60 disabled:opacity-40">${icon('trash', 'w-3.5 h-3.5')}<span>Löschen</span></button>
         <button type="button" id="bulkExit" class="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-border bg-bg text-zinc-300 hover:bg-cardHover">${icon('x', 'w-3.5 h-3.5')}<span>Beenden</span></button>
       </div>
     </div>
-    <div class="flex flex-wrap items-center gap-1.5 text-xs">
-      <select id="bulkStatus" ${dis} class="bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Status">
+    <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 text-xs min-w-0">
+      <select id="bulkStatus" ${dis} class="w-full sm:w-auto min-w-0 bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Status">
         <option value="">Status…</option>
         ${STATUSES.map(s => `<option value="${s}" ${prevStatus === s ? 'selected' : ''}>${ST_LABEL[s]}</option>`).join('')}
       </select>
-      <select id="bulkPrio" ${dis} class="bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neue Priorität">
+      <select id="bulkPrio" ${dis} class="w-full sm:w-auto min-w-0 bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neue Priorität">
         <option value="">Prio…</option>
         ${PRIOS.map(p => `<option value="${p}" ${prevPrio === p ? 'selected' : ''}>${PR_LABEL[p]}</option>`).join('')}
       </select>
-      <select id="bulkType" ${dis} class="bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Typ">
+      <select id="bulkType" ${dis} class="w-full sm:w-auto min-w-0 bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Typ">
         <option value="">Typ…</option>
         ${ISSUE_TYPES.map(t => `<option value="${t}" ${prevType === t ? 'selected' : ''}>${ISSUE_TYPE_LABEL[t]}</option>`).join('')}
       </select>
-      <select id="bulkApp" ${dis} class="bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neue App">
+      <select id="bulkApp" ${dis} class="w-full sm:w-auto min-w-0 bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neue App">
         <option value="">App…</option>
         ${APP_TAGS.map(a => `<option value="${a}" ${prevApp === a ? 'selected' : ''}>${APP_LABEL[a] || a}</option>`).join('')}
       </select>
-      <input id="bulkArea" type="text" value="${esc(prevArea)}" ${dis} placeholder="Bereich…" class="w-28 sm:w-32 bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Bereich (leer lassen = unverändert)">
-      <button type="button" id="bulkApply" ${dis} class="ml-auto px-3 py-1.5 rounded bg-amber-500 text-black font-medium hover:bg-amber-400 disabled:opacity-40">Anwenden</button>
+      <input id="bulkArea" type="text" value="${esc(prevArea)}" ${dis} placeholder="Bereich…" class="col-span-2 sm:col-span-1 w-full sm:w-32 min-w-0 bg-bg border border-border rounded px-2 py-1.5 disabled:opacity-40" title="Neuer Bereich (leer lassen = unverändert)">
+      <button type="button" id="bulkApply" ${dis} class="col-span-2 sm:col-span-1 sm:ml-auto px-3 py-1.5 rounded bg-amber-500 text-black font-medium hover:bg-amber-400 disabled:opacity-40">Anwenden</button>
     </div>`;
 
   $('#bulkSelectAll').onclick = () => {
@@ -923,10 +923,10 @@ function render() {
     });
     const renderNode = (it, depth = 0) => {
       const kids = childrenOf.get(it.id) || [];
-      const kidsHtml = kids.length ? `<div class="ml-4 sm:ml-6 pl-2.5 border-l-2 border-fuchsia-800/40 space-y-1.5 mt-1.5">${kids.map(k => renderNode(k, depth + 1)).join('')}</div>` : '';
-      return `<div>${card(it)}${kidsHtml}</div>`;
+      const kidsHtml = kids.length ? `<div class="ml-4 sm:ml-6 pl-2.5 border-l-2 border-fuchsia-800/40 space-y-1.5 mt-1.5 min-w-0">${kids.map(k => renderNode(k, depth + 1)).join('')}</div>` : '';
+      return `<div class="min-w-0">${card(it)}${kidsHtml}</div>`;
     };
-    main.innerHTML = `<div class="space-y-2">${roots.map(r => renderNode(r)).join('') || '<p class="text-zinc-500">Keine Tickets.</p>'}</div>`;
+    main.innerHTML = `<div class="space-y-2 min-w-0">${roots.map(r => renderNode(r)).join('') || '<p class="text-zinc-500">Keine Tickets.</p>'}</div>`;
     renderBulkBar(items);
     return;
   }
@@ -934,13 +934,13 @@ function render() {
   tabs.classList.toggle('hidden', !mobile); tabs.classList.toggle('flex', mobile);
   tabs.innerHTML = cols.map(s => `<button data-tab="${s}" class="flex-1 py-2 ${ui.tab === s ? 'border-b-2 border-amber-500 text-amber-400' : 'text-zinc-400'}">${ST_LABEL[s]} (${items.filter(i => i.status === s).length})</button>`).join('');
   const shown = mobile ? [ui.tab] : cols;
-  main.innerHTML = `<div class="grid gap-3 ${mobile ? '' : 'grid-cols-3'}">${shown.map(s => {
+  main.innerHTML = `<div class="grid gap-3 min-w-0 ${mobile ? '' : 'grid-cols-3'}">${shown.map(s => {
     const colItems = items.filter(i => i.status === s);
     const colAllSel = colItems.length > 0 && colItems.every(i => ui.selected.has(i.id));
     const colSelBtn = ui.bulk && colItems.length
       ? `<button type="button" data-col-select="${s}" class="text-[11px] px-1.5 py-0.5 rounded border border-border text-zinc-400 hover:text-amber-400 hover:border-amber-500/50">${colAllSel ? 'Keine' : 'Alle'}</button>`
       : '';
-    return `<div class="col rounded p-1 min-h-[8rem]" data-col="${s}"><div class="flex items-center justify-between mb-2"><h3 class="text-xs uppercase text-zinc-500">${ST_LABEL[s]} (${colItems.length})</h3>${colSelBtn}</div><div class="space-y-2">${colItems.map(card).join('')}</div></div>`;
+    return `<div class="col rounded p-1 min-h-[8rem] min-w-0 w-full" data-col="${s}"><div class="flex items-center justify-between mb-2"><h3 class="text-xs uppercase text-zinc-500">${ST_LABEL[s]} (${colItems.length})</h3>${colSelBtn}</div><div class="space-y-2 min-w-0">${colItems.map(card).join('')}</div></div>`;
   }).join('')}</div>`;
   renderBulkBar(items);
 }
@@ -950,7 +950,7 @@ function renderSimpleMd(src) {
   const inline = s => {
     const codes = [];
     let out = esc(s).replace(/`([^`\n]+)`/g, (_, c) => {
-      codes.push(`<code class="bg-[#232733] border border-zinc-700/50 px-1.5 py-0.5 rounded text-zinc-200 text-[0.82em] font-mono">${c}</code>`);
+      codes.push(`<code class="bg-[#232733] border border-zinc-700/50 px-1.5 py-0.5 rounded text-zinc-200 text-[0.82em] font-mono break-words [overflow-wrap:anywhere]">${c}</code>`);
       return `\x00C${codes.length - 1}\x00`;
     });
     out = out
@@ -991,7 +991,7 @@ function renderSimpleMd(src) {
     const l = raw.trimEnd();
     if (/^```/.test(l.trim())) {
       if (inCode) {
-        html += `<pre class="bg-card border border-border rounded-md p-3 my-2 overflow-x-auto text-xs font-mono text-zinc-200 leading-relaxed"><code>${esc(codeLines.join('\n'))}</code></pre>`;
+        html += `<pre class="bg-card border border-border rounded-md p-3 my-2 max-w-full overflow-x-auto text-xs font-mono text-zinc-200 leading-relaxed"><code>${esc(codeLines.join('\n'))}</code></pre>`;
         inCode = false; codeLines = [];
       } else {
         closeListsTo();
@@ -1010,7 +1010,7 @@ function renderSimpleMd(src) {
       if (!top || top.indent < indent) openList(tag, indent);
       else if (top.hasLi) html += '</li>';
       listStack[listStack.length - 1].hasLi = true;
-      html += `<li class="leading-relaxed">${inline(listMatch[3])}`;
+      html += `<li class="leading-relaxed [overflow-wrap:anywhere]">${inline(listMatch[3])}`;
       continue;
     }
 
@@ -1022,18 +1022,18 @@ function renderSimpleMd(src) {
         : lvl === 2 ? 'text-[15px] font-bold text-zinc-100 mt-3.5 mb-1.5'
         : lvl === 3 ? 'text-sm font-semibold text-amber-300 mt-3 mb-1'
         : 'text-sm font-semibold text-zinc-200 mt-2.5 mb-1';
-      html += `<h${lvl + 1} class="${cls}">${txt}</h${lvl + 1}>`;
+      html += `<h${lvl + 1} class="${cls} [overflow-wrap:anywhere]">${txt}</h${lvl + 1}>`;
     } else if (/^>\s?/.test(l)) {
-      html += `<blockquote class="border-l-2 border-zinc-600 pl-3 text-sm text-zinc-400 italic my-1.5">${inline(l.replace(/^>\s?/, ''))}</blockquote>`;
+      html += `<blockquote class="border-l-2 border-zinc-600 pl-3 text-sm text-zinc-400 italic my-1.5 [overflow-wrap:anywhere]">${inline(l.replace(/^>\s?/, ''))}</blockquote>`;
     } else if (/^([-*_])\1{2,}$/.test(l.trim())) {
       html += '<hr class="border-border my-3">';
     } else if (!l.trim()) {
       html += '<div class="h-1.5"></div>';
     } else {
-      html += `<p class="text-sm text-zinc-300 leading-relaxed">${inline(l)}</p>`;
+      html += `<p class="text-sm text-zinc-300 leading-relaxed [overflow-wrap:anywhere]">${inline(l)}</p>`;
     }
   }
-  if (inCode) html += `<pre class="bg-card border border-border rounded-md p-3 my-2 overflow-x-auto text-xs font-mono text-zinc-200 leading-relaxed"><code>${esc(codeLines.join('\n'))}</code></pre>`;
+  if (inCode) html += `<pre class="bg-card border border-border rounded-md p-3 my-2 max-w-full overflow-x-auto text-xs font-mono text-zinc-200 leading-relaxed"><code>${esc(codeLines.join('\n'))}</code></pre>`;
   closeListsTo();
   return html || '<p class="text-sm text-zinc-500 italic">Noch kein Inhalt vorhanden.</p>';
 }
@@ -1095,8 +1095,8 @@ function openTicket(id, initialMd = '') {
   const found = isNew ? null : state.items.find(i => i.id === id);
   if (!isNew && !found) return;
   const it = isNew ? normalizeItem({ id: nextId(), app_tag: ui.app !== 'Alle' ? ui.app : 'Forge' }) : { ...found };
-  const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
-  const inp = 'w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm';
+  const sel = (n, arr, v, lab) => `<select name="${n}" class="w-full min-w-0 max-w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm">${arr.map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${lab ? lab[o] : o}</option>`).join('')}</select>`;
+  const inp = 'w-full min-w-0 max-w-full bg-bg border border-border rounded px-2.5 py-1.5 text-sm';
   const lbl = t => `<label class="block text-[11px] uppercase tracking-wide text-zinc-400 mb-1">${t}</label>`;
   const children = isNew ? [] : live().filter(c => c.parent_id === it.id);
   const childDone = children.filter(c => c.status === 'DONE').length;
@@ -1104,7 +1104,7 @@ function openTicket(id, initialMd = '') {
     const t = live().find(x => x.id === tid);
     const done = t && t.status === 'DONE';
     const stText = t ? ` (${ST_LABEL[t.status] || t.status})` : '';
-    return `<button type="button" data-jump="${esc(tid)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border text-xs ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover text-left">${prefixHtml}<span>${esc(tid)}${t ? ': ' + esc(t.title) : ''}</span><span class="text-[10px] opacity-70 no-underline">${esc(stText)}</span></button>`;
+    return `<button type="button" data-jump="${esc(tid)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border text-xs max-w-full min-w-0 ${done ? 'text-emerald-400 line-through' : 'text-amber-300'} hover:bg-cardHover text-left">${prefixHtml}<span class="min-w-0 break-words [overflow-wrap:anywhere]">${esc(tid)}${t ? ': ' + esc(t.title) : ''}</span><span class="text-[10px] opacity-70 no-underline shrink-0">${esc(stText)}</span></button>`;
   };
   const childPct = children.length ? Math.round((childDone / children.length) * 100) : 0;
   const linksHtml = isNew ? '' : [
@@ -1119,23 +1119,23 @@ function openTicket(id, initialMd = '') {
   const testCount = savedTests ? savedTests.length : 0;
   const tabBtn = (key, label, badge = '') => `<button type="button" data-tab="${key}" class="t-tab px-3 py-2 text-sm whitespace-nowrap border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 flex items-center">${label}${badge}</button>`;
 
-  $('#ticketBody').innerHTML = `<form id="tForm" class="flex flex-col h-full min-h-0">
-    <div class="px-4 sm:px-6 pt-3 pb-3 border-b border-border shrink-0 space-y-2">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <b class="text-amber-400 font-mono text-sm">${esc(it.id)}</b>
+  $('#ticketBody').innerHTML = `<form id="tForm" class="flex flex-col h-full min-h-0 min-w-0">
+    <div class="px-4 sm:px-6 pt-3 pb-3 border-b border-border shrink-0 space-y-2 min-w-0">
+      <div class="flex items-start justify-between gap-2 min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+          <b class="text-amber-400 font-mono text-sm shrink-0">${esc(it.id)}</b>
           <span id="tAppBadge">${appBadge(it.app_tag)}</span>
           <span id="tTypeBadge">${typeBadge(it.issue_type)}</span>
           ${isNew ? '<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-400">Neues Ticket</span>' : `<span class="text-xs px-2 py-0.5 rounded bg-bg border border-border text-zinc-300">${esc(ST_LABEL[it.status] || it.status)}</span>`}
         </div>
-        <button type="button" data-close="dlgTicket" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button>
+        <button type="button" data-close="dlgTicket" class="text-zinc-400 hover:text-zinc-100 p-1 rounded hover:bg-cardHover inline-flex items-center justify-center shrink-0" aria-label="Schließen">${icon('x', 'w-4 h-4')}</button>
       </div>
-      <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="w-full bg-bg border border-border rounded px-3 py-2 text-base font-medium">
+      <input name="title" required value="${esc(it.title === '(ohne Titel)' ? '' : it.title)}" placeholder="Titel" class="w-full min-w-0 max-w-full bg-bg border border-border rounded px-3 py-2 text-base font-medium">
     </div>
 
-    <div class="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
-      <div class="flex-1 min-h-0 flex flex-col p-4 sm:p-5 md:overflow-hidden">
-        <div class="flex gap-1 border-b border-border mb-3 overflow-x-auto shrink-0">
+    <div class="flex-1 min-h-0 min-w-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
+      <div class="shrink-0 md:flex-1 md:min-h-0 min-w-0 flex flex-col p-3 sm:p-5 md:overflow-hidden">
+        <div class="flex gap-1 border-b border-border mb-3 overflow-x-auto shrink-0 min-w-0 max-w-full" style="touch-action:pan-x pan-y">
           ${tabBtn('desc', 'Beschreibung', dot('desc', !!it.description.trim()))}
           ${tabBtn('ac', 'Akzeptanzkriterien', `<span class="ml-1.5 text-xs px-1.5 py-0.2 rounded bg-bg border border-border text-zinc-300 ${acCount ? '' : 'hidden'}">${acCount}</span>`)}
           ${tabBtn('spec', 'Handover-Spec', dot('spec', !!it.handover_spec.trim()))}
@@ -1144,58 +1144,58 @@ function openTicket(id, initialMd = '') {
           ${tabBtn('tests', 'Testfälle', `<span id="testsTabBadge" class="ml-1.5 text-xs px-1.5 py-0.2 rounded bg-bg border border-border text-zinc-300 ${testCount ? '' : 'hidden'}">${testCount}</span>`)}
         </div>
 
-        <div data-panel="desc" class="t-panel flex-1 min-h-0 flex flex-col">
-          <div class="flex items-center justify-between mb-1.5 shrink-0">
+        <div data-panel="desc" class="t-panel shrink-0 md:flex-1 md:min-h-0 min-w-0 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
             <span class="text-xs text-zinc-400">Markdown-Beschreibung</span>
             <button type="button" id="descModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
           </div>
-          <textarea name="description" placeholder="Beschreibung des Tickets (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.description)}</textarea>
-          <div id="descPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
+          <textarea name="description" placeholder="Beschreibung des Tickets (Markdown)…" class="w-full min-w-0 flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.description)}</textarea>
+          <div id="descPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] min-w-0 max-w-full md:min-h-0 bg-bg border border-border rounded p-3 sm:p-4 overflow-y-auto overflow-x-hidden space-y-1 [overflow-wrap:anywhere] focus:outline-none"></div>
         </div>
-        <div data-panel="ac" class="t-panel hidden flex-1 min-h-0 flex flex-col">
-          <div class="flex items-center justify-between mb-2 shrink-0">
+        <div data-panel="ac" class="t-panel hidden shrink-0 md:flex-1 md:min-h-0 min-w-0 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
             <span class="text-xs text-zinc-400">Kriterienliste</span>
             <div class="flex items-center gap-1.5">
               <button type="button" id="acModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Rohtext</button>
               <button type="button" id="acPreviewBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
             </div>
           </div>
-          <div id="acListWrap" class="flex-1 min-h-0 flex flex-col">
-            <ul id="acList" tabindex="-1" class="flex-1 min-h-[12rem] md:min-h-0 overflow-y-auto space-y-1.5 pr-0.5 focus:outline-none"></ul>
-            <div class="mt-2 flex gap-2 shrink-0">
-              <input id="acNewInput" type="text" placeholder="Neues Kriterium hinzufügen…" class="flex-1 bg-bg border border-border rounded px-3 py-1.5 text-sm">
+          <div id="acListWrap" class="shrink-0 md:flex-1 md:min-h-0 min-w-0 flex flex-col">
+            <ul id="acList" tabindex="-1" class="flex-1 min-h-[12rem] min-w-0 md:min-h-0 overflow-y-auto overflow-x-hidden space-y-1.5 pr-0.5 focus:outline-none"></ul>
+            <div class="mt-2 flex gap-2 shrink-0 min-w-0">
+              <input id="acNewInput" type="text" placeholder="Neues Kriterium hinzufügen…" class="flex-1 min-w-0 bg-bg border border-border rounded px-3 py-1.5 text-sm">
               <button type="button" id="acAddBtn" class="inline-flex items-center justify-center px-3 py-1.5 rounded border border-border text-sm text-amber-300 hover:bg-cardHover shrink-0" aria-label="Kriterium hinzufügen">${icon('plus', 'w-4 h-4')}</button>
             </div>
           </div>
-          <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="hidden w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
-          <div id="acPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
+          <textarea name="ac" placeholder="- Kriterium 1&#10;- Kriterium 2" class="hidden w-full min-w-0 flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.acceptance_criteria.join('\n'))}</textarea>
+          <div id="acPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] min-w-0 max-w-full md:min-h-0 bg-bg border border-border rounded p-3 sm:p-4 overflow-y-auto overflow-x-hidden space-y-1 [overflow-wrap:anywhere] focus:outline-none"></div>
         </div>
-        <div data-panel="spec" class="t-panel hidden flex-1 min-h-0 flex flex-col">
-          <div class="flex items-center justify-between mb-1.5 shrink-0">
+        <div data-panel="spec" class="t-panel hidden shrink-0 md:flex-1 md:min-h-0 min-w-0 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
             <span class="text-xs text-zinc-400">Markdown-Spezifikation</span>
             <button type="button" id="specModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
           </div>
-          <textarea name="handover_spec" placeholder="Handover-Spec (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.handover_spec)}</textarea>
-          <div id="specPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
+          <textarea name="handover_spec" placeholder="Handover-Spec (Markdown)…" class="w-full min-w-0 flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-border rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.handover_spec)}</textarea>
+          <div id="specPreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] min-w-0 max-w-full md:min-h-0 bg-bg border border-border rounded p-3 sm:p-4 overflow-y-auto overflow-x-hidden space-y-1 [overflow-wrap:anywhere] focus:outline-none"></div>
         </div>
-        <div data-panel="note" class="t-panel hidden flex-1 min-h-0 flex flex-col">
-          <div class="flex items-center justify-between mb-1.5 shrink-0">
+        <div data-panel="note" class="t-panel hidden shrink-0 md:flex-1 md:min-h-0 min-w-0 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
             <span class="text-xs text-zinc-400">Markdown-Umsetzungsnotiz</span>
             <button type="button" id="noteModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
           </div>
-          <textarea name="completion_note" placeholder="Fertigstellungskommentar / Umsetzungsnotizen (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.completion_note)}</textarea>
-          <div id="notePreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
+          <textarea name="completion_note" placeholder="Fertigstellungskommentar / Umsetzungsnotizen (Markdown)…" class="w-full min-w-0 flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-emerald-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.completion_note)}</textarea>
+          <div id="notePreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] min-w-0 max-w-full md:min-h-0 bg-bg border border-emerald-900/60 rounded p-3 sm:p-4 overflow-y-auto overflow-x-hidden space-y-1 [overflow-wrap:anywhere] focus:outline-none"></div>
         </div>
-        <div data-panel="guide" class="t-panel hidden flex-1 min-h-0 flex flex-col">
-          <div class="flex items-center justify-between mb-1.5 shrink-0">
+        <div data-panel="guide" class="t-panel hidden shrink-0 md:flex-1 md:min-h-0 min-w-0 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
             <span class="text-xs text-zinc-400">Markdown-Anwenderanleitung</span>
             <button type="button" id="guideModeBtn" class="text-xs px-2 py-0.5 rounded border border-border text-zinc-300 hover:bg-cardHover">Vorschau</button>
           </div>
-          <textarea name="user_guide" placeholder="Anwenderanleitung für die neue Funktionalität (Markdown)…" class="w-full flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-sky-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.user_guide)}</textarea>
-          <div id="guidePreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-sky-900/60 rounded p-4 overflow-y-auto space-y-1 focus:outline-none"></div>
+          <textarea name="user_guide" placeholder="Anwenderanleitung für die neue Funktionalität (Markdown)…" class="w-full min-w-0 flex-1 min-h-[14rem] md:min-h-0 bg-bg border border-sky-900/60 rounded p-3 font-mono text-sm leading-relaxed resize-none">${esc(it.user_guide)}</textarea>
+          <div id="guidePreview" tabindex="-1" class="hidden flex-1 min-h-[14rem] min-w-0 max-w-full md:min-h-0 bg-bg border border-sky-900/60 rounded p-3 sm:p-4 overflow-y-auto overflow-x-hidden space-y-1 [overflow-wrap:anywhere] focus:outline-none"></div>
         </div>
-        <div data-panel="tests" class="t-panel hidden flex-1 min-h-0 flex flex-col">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
+        <div data-panel="tests" class="t-panel hidden shrink-0 md:flex-1 md:min-h-0 min-w-0 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0 min-w-0">
             <span id="testsSummary" class="text-xs text-zinc-400">Aus Anwenderanleitung &amp; Akzeptanzkriterien</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" id="testsDeriveBtn" class="text-xs px-2.5 py-1 rounded border border-border text-zinc-200 hover:bg-cardHover">Aus Ticket ableiten</button>
@@ -1204,28 +1204,28 @@ function openTicket(id, initialMd = '') {
               <button type="button" id="testsResetBtn" class="text-xs px-2 py-1 rounded border border-border text-zinc-400 hover:text-zinc-200 hover:bg-cardHover">Zurücksetzen</button>
             </div>
           </div>
-          <div id="testsList" tabindex="-1" class="flex-1 min-h-[14rem] md:min-h-0 overflow-y-auto space-y-2 pr-0.5 focus:outline-none"></div>
+          <div id="testsList" tabindex="-1" class="flex-1 min-h-[14rem] min-w-0 md:min-h-0 overflow-y-auto overflow-x-hidden space-y-2 pr-0.5 focus:outline-none"></div>
         </div>
       </div>
 
-      <aside tabindex="-1" class="md:w-72 lg:w-80 shrink-0 border-t md:border-t-0 md:border-l border-border bg-bg/40 p-4 md:overflow-y-auto space-y-3 focus:outline-none">
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>${lbl('App')}${sel('app_tag', APP_TAGS, it.app_tag, APP_LABEL)}</div>
-          <div>${lbl('Typ')}${sel('issue_type', ISSUE_TYPES, it.issue_type, ISSUE_TYPE_LABEL)}</div>
-          <div>${lbl('Priorität')}${sel('priority', PRIOS, it.priority, PR_LABEL)}</div>
-          <div>${lbl('Status')}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
-          <div class="col-span-2">${lbl('Bereich')}<input name="area" value="${esc(it.area)}" placeholder="z. B. Sync" class="${inp}"></div>
+      <aside tabindex="-1" class="md:w-72 lg:w-80 shrink-0 min-w-0 max-w-full border-t md:border-t-0 md:border-l border-border bg-bg/40 p-3 sm:p-4 md:overflow-y-auto space-y-3 focus:outline-none">
+        <div class="grid grid-cols-2 gap-2.5 min-w-0">
+          <div class="min-w-0">${lbl('App')}${sel('app_tag', APP_TAGS, it.app_tag, APP_LABEL)}</div>
+          <div class="min-w-0">${lbl('Typ')}${sel('issue_type', ISSUE_TYPES, it.issue_type, ISSUE_TYPE_LABEL)}</div>
+          <div class="min-w-0">${lbl('Priorität')}${sel('priority', PRIOS, it.priority, PR_LABEL)}</div>
+          <div class="min-w-0">${lbl('Status')}${sel('status', STATUSES, it.status, ST_LABEL)}</div>
+          <div class="col-span-2 min-w-0">${lbl('Bereich')}<input name="area" value="${esc(it.area)}" placeholder="z. B. Sync" class="${inp}"></div>
         </div>
-        <div class="grid grid-cols-2 md:grid-cols-1 gap-2.5">
-          <div>${lbl('Erfassungsdatum')}<input type="date" name="created_at" value="${esc(toLocalDateStr(it.created_at))}" class="${inp}"></div>
-          <div>${lbl('Hauptticket-ID')}<input name="parent_id" value="${esc(it.parent_id || '')}" placeholder="z. B. BL-06" class="${inp}"></div>
-          <div>${lbl('Abhängig von')}<input name="depends_on" value="${esc((it.depends_on || []).join(', '))}" placeholder="z. B. BL-01, BL-03" class="${inp}"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-2.5 min-w-0">
+          <div class="min-w-0">${lbl('Erfassungsdatum')}<input type="date" name="created_at" value="${esc(toLocalDateStr(it.created_at))}" class="${inp}"></div>
+          <div class="min-w-0">${lbl('Hauptticket-ID')}<input name="parent_id" value="${esc(it.parent_id || '')}" placeholder="z. B. BL-06" class="${inp}"></div>
+          <div class="min-w-0">${lbl('Abhängig von')}<input name="depends_on" value="${esc((it.depends_on || []).join(', '))}" placeholder="z. B. BL-01, BL-03" class="${inp}"></div>
         </div>
-        ${linksHtml ? `<div class="pt-2 border-t border-border space-y-2.5">${linksHtml}</div>` : ''}
+        ${linksHtml ? `<div class="pt-2 border-t border-border space-y-2.5 min-w-0">${linksHtml}</div>` : ''}
       </aside>
     </div>
 
-    <div class="px-4 sm:px-6 py-3 border-t border-border bg-card shrink-0 flex flex-wrap gap-2 justify-between items-center">
+    <div class="px-4 sm:px-6 py-3 border-t border-border bg-card shrink-0 flex flex-wrap gap-2 justify-between items-center min-w-0">
       <div class="flex flex-wrap gap-2">
         <button class="bg-amber-500 text-black font-medium rounded px-3.5 py-1.5 text-sm">Speichern</button>
         ${isNew ? '' : '<button type="button" id="tPrompt" class="border border-border rounded px-3 py-1.5 text-sm hover:bg-cardHover">Antigravity-Prompt kopieren</button>'}
@@ -1257,9 +1257,9 @@ function openTicket(id, initialMd = '') {
   const autoSize = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
   const renderAcList = () => {
     acList.innerHTML = acItems.length
-      ? acItems.map((val, idx) => `<li class="flex items-start gap-2 bg-bg border border-border rounded px-2.5 py-2">
+      ? acItems.map((val, idx) => `<li class="flex items-start gap-2 bg-bg border border-border rounded px-2.5 py-2 min-w-0">
           <span class="text-xs font-mono text-amber-400 pt-1 w-5 shrink-0">${idx + 1}.</span>
-          <textarea data-ac-idx="${idx}" rows="1" class="flex-1 bg-transparent text-sm leading-relaxed resize-none focus:outline-none overflow-hidden">${esc(val)}</textarea>
+          <textarea data-ac-idx="${idx}" rows="1" class="flex-1 min-w-0 bg-transparent text-sm leading-relaxed resize-none focus:outline-none overflow-hidden [overflow-wrap:anywhere]">${esc(val)}</textarea>
           <button type="button" data-ac-del="${idx}" class="text-zinc-500 hover:text-red-400 p-1 shrink-0 inline-flex items-center justify-center" title="Entfernen" aria-label="Entfernen">${icon('x', 'w-3.5 h-3.5')}</button>
         </li>`).join('')
       : '<li class="text-sm text-zinc-500 italic px-2 py-4">Noch keine Akzeptanzkriterien hinterlegt.</li>';
@@ -1470,20 +1470,20 @@ function openTicket(id, initialMd = '') {
       const stepsHtml = c.steps?.length
         ? `<ol class="list-decimal pl-5 space-y-0.5 text-xs text-zinc-300">${c.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>`
         : '';
-      return `<div class="bg-bg border ${c.done ? 'border-emerald-800/60 opacity-75' : 'border-border'} rounded p-3 space-y-1.5">
-        <label class="flex items-start gap-2.5 cursor-pointer">
+      return `<div class="bg-bg border ${c.done ? 'border-emerald-800/60 opacity-75' : 'border-border'} rounded p-3 space-y-1.5 min-w-0">
+        <label class="flex items-start gap-2.5 cursor-pointer min-w-0">
           <input type="checkbox" data-tc-idx="${idx}" ${c.done ? 'checked' : ''} class="mt-0.5 accent-emerald-500 shrink-0">
           <div class="flex-1 min-w-0">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-xs font-mono text-amber-400">${esc(c.id)}</span>
-              <span class="text-[11px] px-1.5 py-0.2 rounded border ${catCls}">${esc(c.category)}</span>
-              <span class="text-sm font-medium ${c.done ? 'line-through text-zinc-400' : 'text-zinc-100'}">${esc(c.title)}</span>
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span class="text-xs font-mono text-amber-400 shrink-0">${esc(c.id)}</span>
+              <span class="text-[11px] px-1.5 py-0.2 rounded border shrink-0 ${catCls}">${esc(c.category)}</span>
+              <span class="text-sm font-medium break-words [overflow-wrap:anywhere] ${c.done ? 'line-through text-zinc-400' : 'text-zinc-100'}">${esc(c.title)}</span>
             </div>
           </div>
         </label>
-        ${c.precondition ? `<div class="text-xs text-zinc-400 pl-6"><span class="text-zinc-500">Vorbedingung:</span> ${esc(c.precondition)}</div>` : ''}
-        ${stepsHtml ? `<div class="pl-6">${stepsHtml}</div>` : ''}
-        ${c.expected ? `<div class="text-xs text-emerald-300/90 pl-6"><span class="text-zinc-500">Erwartet:</span> ${esc(c.expected)}</div>` : ''}
+        ${c.precondition ? `<div class="text-xs text-zinc-400 pl-6 [overflow-wrap:anywhere]"><span class="text-zinc-500">Vorbedingung:</span> ${esc(c.precondition)}</div>` : ''}
+        ${stepsHtml ? `<div class="pl-6 min-w-0 [overflow-wrap:anywhere]">${stepsHtml}</div>` : ''}
+        ${c.expected ? `<div class="text-xs text-emerald-300/90 pl-6 [overflow-wrap:anywhere]"><span class="text-zinc-500">Erwartet:</span> ${esc(c.expected)}</div>` : ''}
       </div>`;
     }).join('');
     list.querySelectorAll('input[data-tc-idx]').forEach(cb => {
@@ -1859,9 +1859,36 @@ matchMedia('(max-width:767px)').addEventListener('change', render);
 (() => {
   let sx = 0, sy = 0, st = 0, ok = false;
   const mob = () => matchMedia('(max-width:767px)').matches;
+  const isInsideHorizontalScroller = el => {
+    let cur = el instanceof Element ? el : null;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.scrollWidth > cur.clientWidth + 2) {
+        const ox = getComputedStyle(cur).overflowX;
+        if (ox === 'auto' || ox === 'scroll') return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+  const shouldIgnoreSwipe = target => {
+    if (!(target instanceof Element)) return true;
+    if (document.querySelector('dialog[open]')) return true;
+    const drawer = $('#drawer');
+    if (drawer && !drawer.classList.contains('hidden')) return true;
+    if (target.closest('input,textarea,select,[contenteditable="true"],header,#tabs,#pills,#bulkBar,[data-no-swipe]')) return true;
+    return isInsideHorizontalScroller(target);
+  };
   document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || ui.view !== 'board' || !mob() || shouldIgnoreSwipe(e.target)) {
+      ok = false;
+      return;
+    }
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now();
-    ok = e.touches.length === 1 && ui.view === 'board' && mob() && !document.querySelector('dialog[open]') && !e.target.closest('input,textarea,select,#pills');
+    ok = true;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!ok) return;
+    if (e.touches.length !== 1 || isInsideHorizontalScroller(e.target)) ok = false;
   }, { passive: true });
   document.addEventListener('touchcancel', () => { ok = false; }, { passive: true });
   document.addEventListener('touchend', e => {
